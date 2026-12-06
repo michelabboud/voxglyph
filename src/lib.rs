@@ -6,10 +6,10 @@
 //!
 //! ```toml
 //! # Core 3D SDF + Rayon renderer only (zero async/HTTP/CLI overhead):
-//! voxglyph = { git = "https://github.com/michelabboud/voxglyph", default-features = false }
+//! voxglyph = { version = "0.1", default-features = false }
 //!
 //! # Or opt into audio lip-sync, TTS, terminal UI, or embeddable Axum server:
-//! voxglyph = { git = "https://github.com/michelabboud/voxglyph", default-features = false, features = ["audio", "tts"] }
+//! voxglyph = { version = "0.1", default-features = false, features = ["audio", "tts"] }
 //! ```
 //!
 //! Render a talking 3D avatar in 5 lines of Rust:

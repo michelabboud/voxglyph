@@ -3,12 +3,19 @@ name = "voxglyph"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
+authors = ["Michel Abboud"]
 description = "Reusable Rust 3D SDF talking-avatar library and CLI with parallel Rayon raymarching, ASCII/Half-Block HD/Braille/RGBA rendering, liquid morphing, FFT lip-sync, pluggable TTS, and embeddable Axum studio server"
 license = "MIT"
+homepage = "https://github.com/michelabboud/voxglyph"
 repository = "https://github.com/michelabboud/voxglyph"
+documentation = "https://docs.rs/voxglyph"
 readme = "README.md"
 keywords = ["ascii", "sdf", "raymarching", "tts", "lipsync"]
 categories = ["graphics", "rendering", "multimedia::audio", "command-line-utilities"]
+exclude = [".github/*", "docs/images/*"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lib]
 name = "voxglyph"

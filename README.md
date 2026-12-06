@@ -1,12 +1,13 @@
 <p align="center">
-  <img src="docs/images/hero-banner.jpg" alt="VoxGlyph — Real-Time 3D SDF Talking Avatars in Pure Rust" width="100%" />
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/hero-banner.jpg" alt="VoxGlyph — Real-Time 3D SDF Talking Avatars in Pure Rust" width="100%" />
 </p>
 
 <p align="center">
+  <a href="https://crates.io/crates/voxglyph"><img src="https://img.shields.io/crates/v/voxglyph.svg" alt="crates.io" /></a>
+  <a href="https://docs.rs/voxglyph"><img src="https://docs.rs/voxglyph/badge.svg" alt="docs.rs" /></a>
   <a href="https://github.com/michelabboud/voxglyph/actions/workflows/ci.yml"><img src="https://github.com/michelabboud/voxglyph/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Rust-1.85%2B%20(2024%20edition)-orange?logo=rust" alt="Rust 1.85+" />
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" />
-  <img src="https://img.shields.io/badge/library%20%2B%20CLI-feature--gated-38bdf8" alt="Library + CLI" />
 </p>
 
 # VoxGlyph
@@ -28,7 +29,7 @@ Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 | **Braille Contour (`⣿`)** | `160 × 120` | 19,200 | `4.50 ms` | **222.3 FPS** |
 
 <p align="center">
-  <img src="docs/images/render-modes.png" alt="VoxGlyph ASCII vs Half-Block HD vs Braille comparison" width="100%" />
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/render-modes.png" alt="VoxGlyph ASCII vs Half-Block HD vs Braille comparison" width="100%" />
 </p>
 
 ---
@@ -38,7 +39,7 @@ Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 All 10 archetypes (`human`, `robot`, `cat`, `dog`, `alien`, `skull`, `monster`, `cyclops`, `fish`, `baby`) are evaluated mathematically in 3D with live secondary motion (bobbing antenna, twitching ears, swimming fins, blinking, eye saccades) and 8 expressions (`neutral`, `happy`, `angry`, `surprised`, `sad`, `wink`, `thinking`, `excited`).
 
 <p align="center">
-  <img src="docs/images/characters-gallery.png" alt="VoxGlyph 10 Sculpted 3D Characters Gallery" width="100%" />
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/characters-gallery.png" alt="VoxGlyph 10 Sculpted 3D Characters Gallery" width="100%" />
 </p>
 
 ---
@@ -62,16 +63,16 @@ VoxGlyph is designed from day one to be imported by multiple Rust projects with 
 
 ```toml
 # 1. Core 3D SDF + Rayon renderer only (ideal for Ratatui, egui, Bevy, wgpu, games, TUIs):
-voxglyph = { git = "https://github.com/michelabboud/voxglyph", default-features = false }
+voxglyph = { version = "0.1", default-features = false }
 
 # 2. Renderer + universal WAV/MP3/OGG/FLAC FFT lip-sync (no HTTP/CLI overhead):
-voxglyph = { git = "https://github.com/michelabboud/voxglyph", default-features = false, features = ["audio"] }
+voxglyph = { version = "0.1", default-features = false, features = ["audio"] }
 
 # 3. Renderer + lip-sync + pluggable TTS (ideal for Rust AI voice agents):
-voxglyph = { git = "https://github.com/michelabboud/voxglyph", default-features = false, features = ["tts"] }
+voxglyph = { version = "0.1", default-features = false, features = ["tts"] }
 
 # 4. Embed the Live Studio Axum router inside your own web backend:
-voxglyph = { git = "https://github.com/michelabboud/voxglyph", default-features = false, features = ["server"] }
+voxglyph = { version = "0.1", default-features = false, features = ["server"] }
 ```
 
 ### Embed a Talking Avatar in 5 Lines of Rust
@@ -146,7 +147,7 @@ cargo run --example lipsync_embed --no-default-features --features audio
 ### Install
 
 ```bash
-cargo install --git https://github.com/michelabboud/voxglyph
+cargo install voxglyph
 ```
 
 Or build locally:
