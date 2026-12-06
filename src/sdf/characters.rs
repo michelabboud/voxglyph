@@ -450,7 +450,14 @@ impl BakedHead {
     #[inline(always)]
     pub fn eval(&self, world_p: Vec3) -> SdfHit {
         let p = (self.rot_inv * (world_p - self.offset)) / self.scale;
-        let mut hit = match self.kind {
+        let mut hit = self.eval_local(p);
+        hit.dist *= self.scale;
+        hit
+    }
+
+    #[inline(always)]
+    pub fn eval_local(&self, p: Vec3) -> SdfHit {
+        match self.kind {
             CharacterKind::Human => self.eval_human(p),
             CharacterKind::Robot => self.eval_robot(p),
             CharacterKind::Cat => self.eval_cat(p),
@@ -461,9 +468,7 @@ impl BakedHead {
             CharacterKind::Cyclops => self.eval_cyclops(p),
             CharacterKind::Fish => self.eval_fish(p),
             CharacterKind::Baby => self.eval_baby(p),
-        };
-        hit.dist *= self.scale;
-        hit
+        }
     }
 
     #[inline(always)]

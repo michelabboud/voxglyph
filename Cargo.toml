@@ -1,6 +1,6 @@
 [package]
 name = "voxglyph"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["Michel Abboud"]
@@ -39,12 +39,16 @@ name = "lipsync_embed"
 path = "examples/lipsync_embed.rs"
 required-features = ["audio"]
 
+[[example]]
+name = "plugin_character"
+path = "examples/plugin_character.rs"
+
 [features]
 default = ["audio", "tts", "terminal", "server", "cli"]
 ## Pure-Rust WAV/MP3/OGG/FLAC decoding (`symphonia`), FFT lip-sync (`rustfft`), and CLI audio player.
 audio = ["dep:symphonia", "dep:rustfft"]
 ## Async pluggable TTS synthesis (eSpeak-NG, OpenAI/Kokoro/Chatterbox, ElevenLabs, Piper).
-tts = ["audio", "dep:reqwest", "dep:tokio", "dep:tempfile", "dep:serde_json"]
+tts = ["audio", "dep:reqwest", "dep:tokio", "dep:tempfile"]
 ## Interactive diff-buffered `crossterm` terminal display and keyboard controller.
 terminal = ["dep:crossterm"]
 ## Embeddable `axum` HTTP + WebSocket Live Studio router (`voxglyph::server::build_router`).
@@ -58,6 +62,7 @@ anyhow = "1"
 glam = "0.29"
 rayon = "1.10"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # Optional feature-gated dependencies
 axum = { version = "0.8", features = ["ws"], optional = true }
@@ -65,9 +70,8 @@ base64 = { version = "0.22", optional = true }
 clap = { version = "4", features = ["derive", "env"], optional = true }
 crossterm = { version = "0.28", optional = true }
 futures-util = { version = "0.3", optional = true }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"], optional = true }
 rustfft = { version = "6.2", optional = true }
-serde_json = { version = "1", optional = true }
 symphonia = { version = "0.5", features = ["wav", "mp3", "ogg", "flac", "pcm"], optional = true }
 tempfile = { version = "3", optional = true }
 tokio = { version = "1", features = ["full"], optional = true }

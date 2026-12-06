@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #080c14;
-    --panel: rgba(16, 23, 38, 0.86);
+    --panel: rgba(16, 23, 38, 0.88);
     --border: rgba(100, 145, 210, 0.22);
     --accent: #38bdf8;
     --accent2: #a855f7;
@@ -51,15 +51,15 @@
   .pill.ok { color: #4ade80; border-color: rgba(74, 222, 128, 0.35); }
   main {
     display: grid;
-    grid-template-columns: 1fr 340px;
+    grid-template-columns: 1fr 370px;
     gap: 18px;
     padding: 18px 24px;
     flex: 1;
-    max-width: 1320px;
+    max-width: 1360px;
     width: 100%;
     margin: 0 auto;
   }
-  @media (max-width: 900px) {
+  @media (max-width: 920px) {
     main { grid-template-columns: 1fr; }
   }
   .stage {
@@ -71,13 +71,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 460px;
+    min-height: 480px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   }
   canvas {
     width: 100%;
     height: 100%;
-    max-height: 74vh;
+    max-height: 76vh;
     object-fit: contain;
     image-rendering: auto;
   }
@@ -109,26 +109,29 @@
     padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     backdrop-filter: blur(12px);
+    max-height: 84vh;
+    overflow-y: auto;
   }
   .section-title {
-    font-size: 0.72rem;
+    font-size: 0.70rem;
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--muted);
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
-  select, input[type="text"], textarea, button {
+  select, input[type="text"], input[type="password"], textarea, button {
     width: 100%;
     font: inherit;
+    font-size: 0.88rem;
     color: var(--text);
     background: rgba(9, 14, 24, 0.9);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 9px 11px;
+    padding: 8px 10px;
   }
-  textarea { resize: vertical; min-height: 68px; }
+  textarea { resize: vertical; min-height: 60px; }
   button {
     cursor: pointer;
     font-weight: 600;
@@ -146,6 +149,21 @@
     border-color: var(--accent);
     color: #7dd3fc;
   }
+  details {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: rgba(8, 12, 22, 0.6);
+  }
+  summary {
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #7dd3fc;
+  }
+  .stack { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; }
   .status-log {
     font-size: 0.78rem;
     color: var(--muted);
@@ -155,34 +173,33 @@
 </head>
 <body>
 <header>
-  <div class="brand">VOXGLYPH // RUST 3D SDF ENGINE</div>
+  <div class="brand">VOXGLYPH // RUST 3D SDF STUDIO</div>
   <div id="connPill" class="pill">Connecting...</div>
 </header>
 
 <main>
   <section class="stage">
-    <canvas id="viewport" width="180" height="135"></canvas>
+    <canvas id="viewport" width="160" height="120"></canvas>
     <pre id="asciiOverlay"></pre>
     <div id="hud" class="hud">Ready</div>
   </section>
 
   <aside class="panel">
     <div>
-      <div class="section-title">Character &amp; Palette</div>
+      <div class="section-title">Character Group &amp; Avatar</div>
       <div class="btn-row">
-        <select id="characterSelect">
-          <option value="human">Human</option>
-          <option value="robot">Robot</option>
-          <option value="cat">Cat</option>
-          <option value="dog">Dog</option>
-          <option value="alien">Alien</option>
-          <option value="skull">Skull</option>
-          <option value="monster">Monster</option>
-          <option value="cyclops">Cyclops</option>
-          <option value="fish">Fish</option>
-          <option value="baby">Baby</option>
+        <select id="groupSelect">
+          <option value="all">All Groups</option>
         </select>
+        <select id="characterSelect"></select>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Palette &amp; Expression</div>
+      <div class="btn-row">
         <select id="paletteSelect">
+          <option value="auto">Auto (Signature)</option>
           <option value="studio">Studio</option>
           <option value="robot">Robot</option>
           <option value="sunset">Sunset</option>
@@ -192,12 +209,6 @@
           <option value="ocean">Ocean</option>
           <option value="mono">Mono</option>
         </select>
-      </div>
-    </div>
-
-    <div>
-      <div class="section-title">Expression &amp; Mode</div>
-      <div class="btn-row">
         <select id="expressionSelect">
           <option value="neutral">Neutral</option>
           <option value="happy">Happy</option>
@@ -208,35 +219,71 @@
           <option value="thinking">Thinking</option>
           <option value="excited">Excited</option>
         </select>
-        <button id="morphBtn" type="button">Liquid Morph: OFF</button>
       </div>
     </div>
 
     <div>
-      <div class="section-title">View Mode</div>
+      <div class="section-title">Liquid Morph &amp; View</div>
       <div class="btn-row">
-        <button id="hdViewBtn" type="button" class="btn-active">3D Shaded HD</button>
-        <button id="asciiViewBtn" type="button">Live ASCII</button>
+        <button id="morphBtn" type="button">Liquid Morph: OFF</button>
+        <button id="viewToggleBtn" type="button">View: 3D HD</button>
       </div>
     </div>
 
     <div>
-      <div class="section-title">Speak with TTS Lip-Sync</div>
-      <textarea id="speakInput" placeholder="Type something for VoxGlyph to say...">Hello! I am VoxGlyph, a real-time 3D SDF avatar written in Rust.</textarea>
+      <div class="section-title">Speak (TTS) &amp; Dictate (STT)</div>
+      <textarea id="speakInput" placeholder="Type text or click Dictate (STT)...">Hello! I am VoxGlyph, a real-time half-body 3D anime avatar written in Rust.</textarea>
       <div style="height: 8px;"></div>
-      <button id="speakBtn" type="button" class="btn-primary">Speak Now</button>
+      <div class="btn-row">
+        <button id="speakBtn" type="button" class="btn-primary">Speak Now</button>
+        <button id="sttBtn" type="button">Dictate (STT)</button>
+      </div>
     </div>
 
+    <details id="audioSettings">
+      <summary>TTS &amp; STT Provider Settings</summary>
+      <div class="stack">
+        <div class="section-title" style="margin:0;">Text-to-Speech (TTS)</div>
+        <select id="ttsBackendSel">
+          <option value="espeak">eSpeak-NG (Offline)</option>
+          <option value="openai">OpenAI / Kokoro / Local</option>
+          <option value="elevenlabs">ElevenLabs</option>
+          <option value="piper">Piper (Offline Neural)</option>
+        </select>
+        <div class="btn-row">
+          <input id="ttsVoiceInput" type="text" placeholder="Voice (e.g. en, alloy, af_bella)" />
+          <input id="ttsModelInput" type="text" placeholder="Model (e.g. kokoro, gpt-4o-mini-tts)" />
+        </div>
+        <input id="ttsUrlInput" type="text" placeholder="TTS URL (optional, e.g. http://localhost:8880/v1/audio/speech)" />
+
+        <div class="section-title" style="margin:6px 0 0;">Speech-to-Text (STT)</div>
+        <select id="sttBackendSel">
+          <option value="web-speech">Browser Web Speech API</option>
+          <option value="openai">OpenAI / Local Whisper API</option>
+          <option value="whisper-cli">Whisper CLI (Offline)</option>
+        </select>
+        <div class="btn-row">
+          <input id="sttModelInput" type="text" placeholder="Model (e.g. whisper-1, base.en)" />
+          <input id="sttLangInput" type="text" placeholder="Language (e.g. en, ja)" />
+        </div>
+        <input id="sttUrlInput" type="text" placeholder="STT URL (optional, e.g. http://localhost:8000/v1/audio/transcriptions)" />
+        <button id="saveAudioCfgBtn" type="button">Apply TTS &amp; STT Settings</button>
+      </div>
+    </details>
+
     <div>
-      <div class="section-title">Audio File &amp; Live Microphone</div>
+      <div class="section-title">Audio File, Live Mic &amp; JSON Plugin</div>
       <div class="btn-row">
         <button id="uploadBtn" type="button">Upload Audio</button>
         <button id="micBtn" type="button">Live Mic: OFF</button>
       </div>
+      <div style="height: 8px;"></div>
+      <button id="pluginBtn" type="button">Load JSON Character Plugin</button>
       <input id="fileInput" type="file" accept="audio/*" style="display:none" />
+      <input id="pluginInput" type="file" accept=".json,application/json" style="display:none" />
     </div>
 
-    <div id="statusLog" class="status-log">Streaming live Rust Rayon raymarching over WebSocket.</div>
+    <div id="statusLog" class="status-log">Loading characters...</div>
   </aside>
 </main>
 
@@ -248,20 +295,34 @@ const connPill = document.getElementById('connPill');
 const hud = document.getElementById('hud');
 const statusLog = document.getElementById('statusLog');
 
+const groupSel = document.getElementById('groupSelect');
 const charSel = document.getElementById('characterSelect');
 const palSel = document.getElementById('paletteSelect');
 const exprSel = document.getElementById('expressionSelect');
 const morphBtn = document.getElementById('morphBtn');
-const hdViewBtn = document.getElementById('hdViewBtn');
-const asciiViewBtn = document.getElementById('asciiViewBtn');
+const viewToggleBtn = document.getElementById('viewToggleBtn');
 const speakBtn = document.getElementById('speakBtn');
+const sttBtn = document.getElementById('sttBtn');
 const speakInput = document.getElementById('speakInput');
 const uploadBtn = document.getElementById('uploadBtn');
 const fileInput = document.getElementById('fileInput');
+const pluginBtn = document.getElementById('pluginBtn');
+const pluginInput = document.getElementById('pluginInput');
 const micBtn = document.getElementById('micBtn');
+
+const ttsBackendSel = document.getElementById('ttsBackendSel');
+const ttsVoiceInput = document.getElementById('ttsVoiceInput');
+const ttsModelInput = document.getElementById('ttsModelInput');
+const ttsUrlInput = document.getElementById('ttsUrlInput');
+const sttBackendSel = document.getElementById('sttBackendSel');
+const sttModelInput = document.getElementById('sttModelInput');
+const sttLangInput = document.getElementById('sttLangInput');
+const sttUrlInput = document.getElementById('sttUrlInput');
+const saveAudioCfgBtn = document.getElementById('saveAudioCfgBtn');
 
 const RAMP = " .,:;i1tfLCG08@";
 let ws = null;
+let allCharacters = [];
 let morphActive = false;
 let asciiMode = false;
 let frameCount = 0;
@@ -270,13 +331,96 @@ let currentFps = 0;
 let activeAudio = null;
 let micStream = null;
 let micRaf = null;
+let mediaRecorder = null;
+let recChunks = [];
+let speechRec = null;
 
 function setStatus(msg) { statusLog.textContent = msg; }
+
+function matchesGroup(ch, g) {
+  if (g === 'all') return true;
+  return ch.group === g || (ch.tags || []).includes(g);
+}
+
+async function loadCatalog(selectCharId) {
+  const res = await fetch('/api/characters');
+  const data = await res.json();
+  allCharacters = data.characters || [];
+  const curGroup = groupSel.value || 'all';
+
+  groupSel.innerHTML = `<option value="all">All (${allCharacters.length})</option>`;
+  for (const g of (data.groups || [])) {
+    const count = allCharacters.filter(c => matchesGroup(c, g)).length;
+    const label = g.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    const opt = document.createElement('option');
+    opt.value = g;
+    opt.textContent = `${label} (${count})`;
+    groupSel.appendChild(opt);
+  }
+  groupSel.value = [...groupSel.options].some(o => o.value === curGroup) ? curGroup : 'all';
+  populateCharacters(selectCharId || charSel.value);
+  setStatus(`Loaded ${allCharacters.length} characters across ${(data.groups || []).length} groups.`);
+}
+
+async function loadAudioConfig() {
+  try {
+    const res = await fetch('/api/audio-config');
+    const cfg = await res.json();
+    if (cfg.tts_backend) ttsBackendSel.value = cfg.tts_backend;
+    ttsVoiceInput.value = cfg.tts_voice || '';
+    ttsModelInput.value = cfg.tts_model || '';
+    ttsUrlInput.value = cfg.tts_url || '';
+    if (cfg.stt_backend) sttBackendSel.value = cfg.stt_backend;
+    sttModelInput.value = cfg.stt_model || '';
+    sttLangInput.value = cfg.stt_language || 'en';
+    sttUrlInput.value = cfg.stt_url || '';
+  } catch (_) {}
+}
+
+saveAudioCfgBtn.onclick = async () => {
+  try {
+    const res = await fetch('/api/audio-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tts_backend: ttsBackendSel.value,
+        tts_voice: ttsVoiceInput.value,
+        tts_model: ttsModelInput.value,
+        tts_url: ttsUrlInput.value,
+        stt_backend: sttBackendSel.value,
+        stt_model: sttModelInput.value,
+        stt_language: sttLangInput.value,
+        stt_url: sttUrlInput.value,
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed updating audio config');
+    setStatus(`Audio config updated: TTS=${data.tts_backend}, STT=${data.stt_backend}`);
+  } catch (err) {
+    setStatus(`Config error: ${err.message}`);
+  }
+};
+
+function populateCharacters(preferredId) {
+  const g = groupSel.value || 'all';
+  const list = allCharacters.filter(c => matchesGroup(c, g));
+  charSel.innerHTML = '';
+  for (const c of list) {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = g === 'all' ? `${c.display_name} [${c.group}]` : c.display_name;
+    charSel.appendChild(opt);
+  }
+  if (preferredId && list.some(c => c.id === preferredId)) {
+    charSel.value = preferredId;
+  }
+}
 
 function sendState() {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   ws.send(JSON.stringify({
     type: 'state',
+    group: groupSel.value,
     character: charSel.value,
     palette: palSel.value,
     expression: exprSel.value,
@@ -330,7 +474,7 @@ function renderRgbFrame(buffer) {
     currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
     frameCount = 0;
     lastFpsTs = now;
-    hud.textContent = `${charSel.value} | ${exprSel.value} | ${w}x${h} | ${currentFps} FPS`;
+    hud.textContent = `${charSel.value} [${groupSel.value}] | ${exprSel.value} | ${w}x${h} | ${currentFps} FPS`;
   }
 }
 
@@ -365,7 +509,12 @@ function connectWs() {
     try {
       const msg = JSON.parse(ev.data);
       if (msg.type === 'state') {
-        if (msg.character) charSel.value = msg.character;
+        if (msg.group && [...groupSel.options].some(o => o.value === msg.group)) {
+          groupSel.value = msg.group;
+          populateCharacters(msg.character);
+        } else if (msg.character) {
+          populateCharacters(msg.character);
+        }
         if (msg.palette) palSel.value = msg.palette;
         if (msg.expression) exprSel.value = msg.expression;
         if (typeof msg.morph === 'boolean') {
@@ -373,6 +522,8 @@ function connectWs() {
           morphBtn.textContent = `Liquid Morph: ${morphActive ? 'ON' : 'OFF'}`;
           morphBtn.classList.toggle('btn-active', morphActive);
         }
+      } else if (msg.type === 'plugins_updated') {
+        loadCatalog(msg.loaded && msg.loaded[0]);
       } else if (msg.type === 'speak') {
         playLipSyncBroadcast(msg);
       }
@@ -380,6 +531,10 @@ function connectWs() {
   };
 }
 
+groupSel.onchange = () => {
+  populateCharacters();
+  sendState();
+};
 charSel.onchange = sendState;
 palSel.onchange = sendState;
 exprSel.onchange = sendState;
@@ -391,15 +546,10 @@ morphBtn.onclick = () => {
   sendState();
 };
 
-hdViewBtn.onclick = () => {
-  asciiMode = false;
-  hdViewBtn.classList.add('btn-active');
-  asciiViewBtn.classList.remove('btn-active');
-};
-asciiViewBtn.onclick = () => {
-  asciiMode = true;
-  asciiViewBtn.classList.add('btn-active');
-  hdViewBtn.classList.remove('btn-active');
+viewToggleBtn.onclick = () => {
+  asciiMode = !asciiMode;
+  viewToggleBtn.textContent = `View: ${asciiMode ? 'Live ASCII' : '3D HD'}`;
+  viewToggleBtn.classList.toggle('btn-active', asciiMode);
 };
 
 speakBtn.onclick = async () => {
@@ -423,6 +573,82 @@ speakBtn.onclick = async () => {
   }
 };
 
+sttBtn.onclick = async () => {
+  // Mode 1: Browser Web Speech API
+  if (sttBackendSel.value === 'web-speech') {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      setStatus('Web Speech API unsupported in this browser; switch STT to OpenAI/Whisper in settings.');
+      return;
+    }
+    if (speechRec) {
+      speechRec.stop();
+      speechRec = null;
+      sttBtn.textContent = 'Dictate (STT)';
+      sttBtn.classList.remove('btn-active');
+      return;
+    }
+    speechRec = new SR();
+    speechRec.lang = sttLangInput.value || 'en-US';
+    speechRec.interimResults = false;
+    sttBtn.textContent = 'Listening...';
+    sttBtn.classList.add('btn-active');
+    setStatus('Listening via Browser Web Speech API...');
+    speechRec.onresult = (ev) => {
+      const transcript = ev.results[0][0].transcript;
+      speakInput.value = transcript;
+      setStatus(`Transcribed: "${transcript}"`);
+    };
+    speechRec.onerror = (ev) => setStatus(`STT error: ${ev.error}`);
+    speechRec.onend = () => {
+      speechRec = null;
+      sttBtn.textContent = 'Dictate (STT)';
+      sttBtn.classList.remove('btn-active');
+    };
+    speechRec.start();
+    return;
+  }
+
+  // Mode 2: Record microphone audio and send to POST /api/transcribe (OpenAI / Local Whisper / whisper-cli)
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    sttBtn.textContent = 'Transcribing...';
+    sttBtn.classList.remove('btn-active');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recChunks.push(e.data); };
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(recChunks, { type: 'audio/webm' });
+      try {
+        const res = await fetch('/api/transcribe?ext=webm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: await blob.arrayBuffer()
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Transcribe failed');
+        speakInput.value = data.text || '';
+        setStatus(`Transcribed (${data.backend}): "${data.text}"`);
+      } catch (err) {
+        setStatus(`STT error: ${err.message}`);
+      } finally {
+        sttBtn.textContent = 'Dictate (STT)';
+      }
+    };
+    mediaRecorder.start();
+    sttBtn.textContent = 'Stop & Transcribe';
+    sttBtn.classList.add('btn-active');
+    setStatus(`Recording for ${sttBackendSel.value} STT... click again to stop.`);
+  } catch (err) {
+    setStatus(`Mic error: ${err.message}`);
+  }
+};
+
 uploadBtn.onclick = () => fileInput.click();
 fileInput.onchange = async () => {
   const file = fileInput.files[0];
@@ -443,6 +669,32 @@ fileInput.onchange = async () => {
     setStatus(`Error: ${err.message}`);
   }
   fileInput.value = '';
+};
+
+pluginBtn.onclick = () => pluginInput.click();
+pluginInput.onchange = async () => {
+  const file = pluginInput.files[0];
+  if (!file) return;
+  const text = await file.text();
+  try {
+    const res = await fetch('/api/plugins', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: text
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Plugin load failed');
+    await loadCatalog(data.loaded[0]);
+    if (data.loaded && data.loaded[0]) {
+      groupSel.value = 'all';
+      populateCharacters(data.loaded[0]);
+      sendState();
+    }
+    setStatus(`Loaded plugin character(s): ${data.loaded.join(', ')}`);
+  } catch (err) {
+    setStatus(`Plugin error: ${err.message}`);
+  }
+  pluginInput.value = '';
 };
 
 micBtn.onclick = async () => {
@@ -498,7 +750,7 @@ micBtn.onclick = async () => {
   }
 };
 
-connectWs();
+Promise.all([loadCatalog(), loadAudioConfig()]).then(connectWs);
 </script>
 </body>
 </html>

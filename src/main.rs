@@ -2,23 +2,26 @@
 
 use std::io::{self, BufRead, IsTerminal};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::{Parser, ValueEnum};
 
 use voxglyph::audio::decoder::decode_audio_file;
 use voxglyph::audio::lipsync::LipSyncTrack;
 use voxglyph::audio::player::AudioPlayer;
+use voxglyph::audio::stt::{SttBackendKind, SttConfig, transcribe};
 use voxglyph::audio::tts::{TtsBackendKind, TtsConfig, synthesize};
 use voxglyph::render::canvas::{encode_frame, encode_lines};
 use voxglyph::render::terminal::{InputAction, TerminalDisplay};
 use voxglyph::render::{
     Camera, FrameBuffer, RaymarchConfig, RenderMode, render_scene, render_scene_into,
 };
-use voxglyph::sdf::characters::{AvatarRig, CharacterKind, ExpressionKind};
+use voxglyph::sdf::characters::{AvatarRig, ExpressionKind};
 use voxglyph::sdf::material::PaletteKind;
-use voxglyph::sdf::scene::{MorphHeadScene, MorphTimeline, SingleHeadScene};
+use voxglyph::sdf::plugin::{CharacterPlugin, CharacterRegistry};
+use voxglyph::sdf::scene::{PluginHeadScene, PluginMorphScene, PluginMorphTimeline};
 use voxglyph::server::{AppState, serve};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Default)]
@@ -34,15 +37,31 @@ enum AnimateMode {
 #[command(
     name = "voxglyph",
     version,
-    about = "Real-time 3D SDF talking avatars in your terminal and browser — powered by Rust",
+    about = "Real-time 3D SDF talking avatars (10 classic + 25 anime + plugins) in your terminal and browser",
     long_about = None
 )]
 struct Cli {
-    /// Character archetype to render
-    #[arg(short = 'c', long, value_enum, default_value_t = CharacterKind::Human)]
-    character: CharacterKind,
+    /// Character ID to render (any classic, anime, or loaded plugin character; see --list-characters)
+    #[arg(short = 'c', long, default_value = "human")]
+    character: String,
 
-    /// Color palette (defaults to the character's signature palette when omitted)
+    /// Character group filter for interactive cycling, morphing, and listing (all, classic, anime, or plugin group)
+    #[arg(short = 'g', long, default_value = "all")]
+    group: String,
+
+    /// List all available characters grouped by category and exit
+    #[arg(long)]
+    list_characters: bool,
+
+    /// Load one or more external JSON character plugin files
+    #[arg(long)]
+    plugin: Vec<PathBuf>,
+
+    /// Load all `*.json` character plugin files from a directory
+    #[arg(long)]
+    plugin_dir: Option<PathBuf>,
+
+    /// Override color palette (omit to use each character's signature palette/anime colors)
     #[arg(short = 'p', long, value_enum)]
     palette: Option<PaletteKind>,
 
@@ -58,7 +77,7 @@ struct Cli {
     #[arg(long, value_enum, default_value_t = AnimateMode::Idle)]
     animate: AnimateMode,
 
-    /// Enable continuous liquid 3D SDF morphing across all characters
+    /// Enable continuous liquid 3D SDF morphing across characters in the active --group
     #[arg(long)]
     morph: bool,
 
@@ -134,6 +153,30 @@ struct Cli {
     #[arg(long)]
     tts_api_key: Option<String>,
 
+    /// Speech-to-Text (STT) backend (web-speech, openai, whisper-cli)
+    #[arg(long, value_enum, default_value_t = SttBackendKind::WebSpeech)]
+    stt_backend: SttBackendKind,
+
+    /// STT model name or path (e.g. whisper-1, base.en, large-v3-turbo)
+    #[arg(long)]
+    stt_model: Option<String>,
+
+    /// STT language hint (e.g. en, ja, fr)
+    #[arg(long)]
+    stt_language: Option<String>,
+
+    /// Custom OpenAI-compatible STT endpoint URL (e.g. http://localhost:8000/v1/audio/transcriptions)
+    #[arg(long)]
+    stt_url: Option<String>,
+
+    /// API key for cloud STT providers (or use OPENAI_API_KEY)
+    #[arg(long)]
+    stt_api_key: Option<String>,
+
+    /// Transcribe an audio file to text using the configured STT backend and exit
+    #[arg(long)]
+    transcribe: Option<PathBuf>,
+
     /// Start the live HTTP + WebSocket studio server
     #[arg(long)]
     serve: bool,
@@ -154,9 +197,34 @@ struct Cli {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let palette = cli
-        .palette
-        .unwrap_or_else(|| cli.character.default_palette());
+
+    // Initialize registry with 10 classic + 25 anime characters + any external JSON plugins.
+    let mut registry = CharacterRegistry::with_builtins();
+    for path in &cli.plugin {
+        registry.load_json_file(path)?;
+    }
+    if let Some(dir) = &cli.plugin_dir {
+        registry.load_plugin_dir(dir)?;
+    }
+
+    if cli.list_characters {
+        print_character_catalog(&registry, &cli.group);
+        return Ok(());
+    }
+
+    let active_char = match registry.get(&cli.character) {
+        Some(c) => c,
+        None => {
+            bail!(
+                "unknown character '{}'. Run `voxglyph --list-characters` to see all {} available characters.",
+                cli.character,
+                registry.len()
+            );
+        }
+    };
+
+    let use_plugin_colors = cli.palette.is_none();
+    let palette = cli.palette.unwrap_or_else(|| active_char.default_palette());
     let truecolor = !cli.no_color;
     let config = RaymarchConfig {
         ao: !cli.no_ao,
@@ -170,44 +238,126 @@ async fn main() -> Result<()> {
         api_url: cli.tts_url.clone(),
         api_key: cli.tts_api_key.clone(),
     };
+    let stt_cfg = SttConfig {
+        backend: cli.stt_backend,
+        model: cli.stt_model.clone(),
+        language: cli.stt_language.clone(),
+        api_url: cli.stt_url.clone(),
+        api_key: cli.stt_api_key.clone(),
+    };
+
+    if let Some(audio_path) = cli.transcribe.as_ref() {
+        let text = transcribe(audio_path, &stt_cfg).await?;
+        println!("{text}");
+        return Ok(());
+    }
 
     if cli.bench {
-        run_benchmark(&cli, palette, &config);
+        run_benchmark(&cli, active_char, palette, use_plugin_colors, &config);
         return Ok(());
     }
 
     if cli.serve {
-        let state = AppState::new(
-            cli.character,
+        let state = AppState::with_registry(
+            active_char.id(),
+            &cli.group,
             cli.expression,
             palette,
+            use_plugin_colors,
             cli.morph || cli.animate == AnimateMode::Morph,
+            registry,
             tts_cfg,
+            stt_cfg,
         );
         return serve(&cli.host, cli.port, state).await;
     }
 
     if cli.r#static {
-        run_static(&cli, palette, truecolor, &config);
+        run_static(
+            &cli,
+            active_char,
+            palette,
+            use_plugin_colors,
+            truecolor,
+            &config,
+        );
         return Ok(());
     }
 
     if let Some(audio_path) = cli.speak_audio.as_ref() {
-        return run_speak_audio(&cli, audio_path, palette, truecolor, &config);
+        return run_speak_audio(
+            &cli,
+            active_char,
+            audio_path,
+            palette,
+            use_plugin_colors,
+            truecolor,
+            &config,
+        );
     }
 
     if let Some(text) = cli.speak.as_ref() {
         let path = synthesize(text, &tts_cfg).await?;
-        let res = run_speak_audio(&cli, &path, palette, truecolor, &config);
+        let res = run_speak_audio(
+            &cli,
+            active_char,
+            &path,
+            palette,
+            use_plugin_colors,
+            truecolor,
+            &config,
+        );
         let _ = std::fs::remove_file(&path);
         return res;
     }
 
     if cli.stdin {
-        return run_stdin_loop(&cli, &tts_cfg, palette, truecolor, &config).await;
+        return run_stdin_loop(
+            &cli,
+            active_char,
+            &tts_cfg,
+            palette,
+            use_plugin_colors,
+            truecolor,
+            &config,
+        )
+        .await;
     }
 
-    run_terminal_loop(&cli, palette, truecolor, &config)
+    run_terminal_loop(
+        &cli,
+        &registry,
+        active_char,
+        palette,
+        use_plugin_colors,
+        truecolor,
+        &config,
+    )
+}
+
+fn print_character_catalog(registry: &CharacterRegistry, group_filter: &str) {
+    let groups: Vec<String> = if group_filter.eq_ignore_ascii_case("all") {
+        registry.groups()
+    } else {
+        vec![group_filter.to_ascii_lowercase()]
+    };
+
+    println!("VoxGlyph Character Catalog ({} total):", registry.len());
+    for g in groups {
+        let chars = registry.characters_in_group(&g);
+        if chars.is_empty() {
+            continue;
+        }
+        println!("\n[{}] ({} characters)", g.to_uppercase(), chars.len());
+        for c in chars {
+            println!(
+                "  {:14} {:20} {}",
+                c.id(),
+                c.display_name(),
+                c.description()
+            );
+        }
+    }
 }
 
 fn resolve_dims(cli: &Cli, reserve_status: bool) -> (usize, usize) {
@@ -226,14 +376,21 @@ fn resolve_dims(cli: &Cli, reserve_status: bool) -> (usize, usize) {
     (w, h)
 }
 
-fn run_static(cli: &Cli, palette: PaletteKind, truecolor: bool, config: &RaymarchConfig) {
+fn run_static(
+    cli: &Cli,
+    character: Arc<dyn CharacterPlugin>,
+    palette: PaletteKind,
+    use_plugin_colors: bool,
+    truecolor: bool,
+    config: &RaymarchConfig,
+) {
     let (cols, rows) = (cli.width.unwrap_or(80), cli.height.unwrap_or(32));
     let mut rig = AvatarRig::new();
     rig.idle_enabled = false;
     rig.set_expression_instant(cli.expression);
     rig.manual_tilt = Some(glam::Vec3::new(0.03, 0.12, 0.0));
 
-    let scene = SingleHeadScene::new(cli.character, &rig);
+    let scene = PluginHeadScene::new(character, &rig, use_plugin_colors);
     let fb = render_scene(
         &scene,
         cols,
@@ -248,8 +405,10 @@ fn run_static(cli: &Cli, palette: PaletteKind, truecolor: bool, config: &Raymarc
 
 fn run_speak_audio(
     cli: &Cli,
+    character: Arc<dyn CharacterPlugin>,
     audio_path: &std::path::Path,
     palette: PaletteKind,
+    use_plugin_colors: bool,
     truecolor: bool,
     config: &RaymarchConfig,
 ) -> Result<()> {
@@ -288,12 +447,13 @@ fn run_speak_audio(
             if fb.width != pw || fb.height != ph {
                 fb = FrameBuffer::new(pw, ph);
             }
-            let scene = SingleHeadScene::new(cli.character, &rig);
+            let scene = PluginHeadScene::new(Arc::clone(&character), &rig, use_plugin_colors);
             render_scene_into(&scene, &mut fb, cli.mode, &camera, palette, config);
             let lines = encode_lines(&fb, cli.mode, truecolor);
             let status = format!(
-                " VoxGlyph | {} | {} | speaking {:.1}s / {:.1}s | [q] quit",
-                cli.character.name(),
+                " VoxGlyph | {} [{}] | {} | speaking {:.1}s / {:.1}s | [q] quit",
+                character.id(),
+                character.group(),
                 cli.mode.name(),
                 t.min(duration),
                 duration
@@ -320,8 +480,10 @@ fn run_speak_audio(
 
 async fn run_stdin_loop(
     cli: &Cli,
+    character: Arc<dyn CharacterPlugin>,
     tts_cfg: &TtsConfig,
     palette: PaletteKind,
+    use_plugin_colors: bool,
     truecolor: bool,
     config: &RaymarchConfig,
 ) -> Result<()> {
@@ -333,7 +495,15 @@ async fn run_stdin_loop(
             continue;
         }
         let path = synthesize(trimmed, tts_cfg).await?;
-        let res = run_speak_audio(cli, &path, palette, truecolor, config);
+        let res = run_speak_audio(
+            cli,
+            Arc::clone(&character),
+            &path,
+            palette,
+            use_plugin_colors,
+            truecolor,
+            config,
+        );
         let _ = std::fs::remove_file(&path);
         res?;
     }
@@ -342,7 +512,10 @@ async fn run_stdin_loop(
 
 fn run_terminal_loop(
     cli: &Cli,
+    registry: &CharacterRegistry,
+    initial_char: Arc<dyn CharacterPlugin>,
     initial_palette: PaletteKind,
+    initial_use_plugin_colors: bool,
     truecolor: bool,
     config: &RaymarchConfig,
 ) -> Result<()> {
@@ -351,17 +524,31 @@ fn run_terminal_loop(
     let mut rig = AvatarRig::new();
     rig.set_expression(cli.expression);
 
-    let mut char_idx = CharacterKind::ALL
+    let mut group_names = vec!["all".to_string()];
+    group_names.extend(registry.groups());
+    let mut group_idx = group_names
         .iter()
-        .position(|&c| c == cli.character)
+        .position(|g| g.eq_ignore_ascii_case(&cli.group))
         .unwrap_or(0);
+
+    let mut roster = registry.characters_in_group(&group_names[group_idx]);
+    if roster.is_empty() {
+        roster = registry.all();
+    }
+    let mut char_idx = roster
+        .iter()
+        .position(|c| c.id() == initial_char.id())
+        .unwrap_or(0);
+
+    let mut use_plugin_colors = initial_use_plugin_colors;
     let mut pal_idx = PaletteKind::ALL
         .iter()
         .position(|&p| p == initial_palette)
         .unwrap_or(0);
     let mut mode = cli.mode;
     let mut morph_active = cli.morph || cli.animate == AnimateMode::Morph;
-    let mut morph_tl = MorphTimeline::new(cli.character, 2.2, 1.6);
+    let mut morph_tl =
+        PluginMorphTimeline::new(roster.clone(), Some(roster[char_idx].id()), 2.2, 1.6);
     let mut paused = false;
 
     let frame_period = Duration::from_secs_f64(1.0 / cli.fps.clamp(10, 240) as f64);
@@ -378,33 +565,47 @@ fn run_terminal_loop(
     let mut fb = FrameBuffer::new(4, 4);
 
     loop {
-        if let Some(limit) = cli.duration {
-            if start_time.elapsed().as_secs_f32() >= limit {
-                break;
-            }
+        if let Some(limit) = cli.duration
+            && start_time.elapsed().as_secs_f32() >= limit
+        {
+            break;
         }
 
-        // Handle all pending key events without blocking.
         while let Ok(Some(action)) = TerminalDisplay::poll_action(Duration::ZERO) {
             match action {
                 InputAction::Quit => return Ok(()),
                 InputAction::TogglePause => paused = !paused,
                 InputAction::NextCharacter => {
-                    char_idx = (char_idx + 1) % CharacterKind::ALL.len();
+                    char_idx = (char_idx + 1) % roster.len();
                     morph_active = false;
                 }
                 InputAction::PrevCharacter => {
-                    char_idx = (char_idx + CharacterKind::ALL.len() - 1) % CharacterKind::ALL.len();
+                    char_idx = (char_idx + roster.len() - 1) % roster.len();
                     morph_active = false;
+                }
+                InputAction::NextGroup => {
+                    group_idx = (group_idx + 1) % group_names.len();
+                    let next_roster = registry.characters_in_group(&group_names[group_idx]);
+                    if !next_roster.is_empty() {
+                        roster = next_roster;
+                        char_idx = 0;
+                        morph_tl = PluginMorphTimeline::new(roster.clone(), None, 2.2, 1.6);
+                    }
                 }
                 InputAction::ToggleMode => mode = mode.next(),
                 InputAction::NextPalette => {
+                    use_plugin_colors = false;
                     pal_idx = (pal_idx + 1) % PaletteKind::ALL.len();
                 }
                 InputAction::ToggleMorph => {
                     morph_active = !morph_active;
                     if morph_active {
-                        morph_tl = MorphTimeline::new(CharacterKind::ALL[char_idx], 2.2, 1.6);
+                        morph_tl = PluginMorphTimeline::new(
+                            roster.clone(),
+                            Some(roster[char_idx].id()),
+                            2.2,
+                            1.6,
+                        );
                     }
                 }
                 InputAction::SetExpression(i) => {
@@ -457,17 +658,21 @@ fn run_terminal_loop(
             fb = FrameBuffer::new(pw, ph);
         }
 
-        let palette = PaletteKind::ALL[pal_idx];
-        let label = if morph_active {
-            let (a, b, alpha) = morph_tl.current_pair();
-            let scene = MorphHeadScene::new(a, b, alpha, &rig);
+        let palette = if use_plugin_colors {
+            roster[char_idx].default_palette()
+        } else {
+            PaletteKind::ALL[pal_idx]
+        };
+
+        let label = if morph_active && let Some((a, b, alpha)) = morph_tl.current_pair() {
+            let scene = PluginMorphScene::new(a, b, alpha, &rig, use_plugin_colors);
             render_scene_into(&scene, &mut fb, mode, &camera, palette, config);
             morph_tl.status_label()
         } else {
-            let ch = CharacterKind::ALL[char_idx];
-            let scene = SingleHeadScene::new(ch, &rig);
+            let ch = Arc::clone(&roster[char_idx]);
+            let scene = PluginHeadScene::new(Arc::clone(&ch), &rig, use_plugin_colors);
             render_scene_into(&scene, &mut fb, mode, &camera, palette, config);
-            format!("character: {}", ch.name())
+            format!("{} [{}]", ch.id(), ch.group())
         };
 
         let lines = encode_lines(&fb, mode, truecolor);
@@ -480,17 +685,16 @@ fn run_terminal_loop(
 
         let status = if cli.interactive {
             format!(
-                " VoxGlyph | {label} | expr: {} | mode: {} | pal: {} | {measured_fps} FPS | [Tab] char [1-8] expr [m] mode [c] pal [l] morph [Arrows] tilt [q] quit",
+                " VoxGlyph | {label} (grp:{}) | expr:{} | {} | {measured_fps} FPS | [Tab] char [g] grp [1-8] expr [m] mode [c] pal [l] morph [q] quit",
+                group_names[group_idx],
                 rig.expr_kind.name(),
                 mode.name(),
-                palette.name()
             )
         } else {
             format!(
-                " VoxGlyph | {label} | expr: {} | mode: {} | pal: {} | {measured_fps} FPS | [q] quit",
+                " VoxGlyph | {label} | expr:{} | {} | {measured_fps} FPS | [q] quit",
                 rig.expr_kind.name(),
                 mode.name(),
-                palette.name()
             )
         };
         let truncated_status: String = status.chars().take(cols).collect();
@@ -506,7 +710,13 @@ fn run_terminal_loop(
     Ok(())
 }
 
-fn run_benchmark(cli: &Cli, palette: PaletteKind, config: &RaymarchConfig) {
+fn run_benchmark(
+    cli: &Cli,
+    character: Arc<dyn CharacterPlugin>,
+    palette: PaletteKind,
+    use_plugin_colors: bool,
+    config: &RaymarchConfig,
+) {
     let cols = cli.width.unwrap_or(80);
     let rows = cli.height.unwrap_or(30);
     let camera = Camera::default();
@@ -515,8 +725,9 @@ fn run_benchmark(cli: &Cli, palette: PaletteKind, config: &RaymarchConfig) {
     let threads = rayon::current_num_threads();
 
     println!(
-        "VoxGlyph CPU Raymarching Benchmark (character: {}, cols: {}, rows: {}, threads: {})",
-        cli.character.name(),
+        "VoxGlyph CPU Raymarching Benchmark (character: {} [{}], cols: {}, rows: {}, threads: {})",
+        character.id(),
+        character.group(),
         cols,
         rows,
         threads
@@ -536,15 +747,14 @@ fn run_benchmark(cli: &Cli, palette: PaletteKind, config: &RaymarchConfig) {
             RenderMode::Braille => 40,
         };
 
-        // Warmup
         rig.update(0.016);
-        let scene = SingleHeadScene::new(cli.character, &rig);
+        let scene = PluginHeadScene::new(Arc::clone(&character), &rig, use_plugin_colors);
         render_scene_into(&scene, &mut fb, mode, &camera, palette, config);
 
         let start = Instant::now();
         for _ in 0..iters {
             rig.update(0.016);
-            let scene = SingleHeadScene::new(cli.character, &rig);
+            let scene = PluginHeadScene::new(Arc::clone(&character), &rig, use_plugin_colors);
             render_scene_into(&scene, &mut fb, mode, &camera, palette, config);
             let _encoded = encode_frame(&fb, mode, true);
         }

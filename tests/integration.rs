@@ -85,6 +85,131 @@ fn library_engine_builder_renders_ansi_rgb_and_transparent_rgba() {
 }
 
 #[test]
+fn all_50_half_body_anime_characters_render_distinctly_and_groups_work() {
+    let reg = CharacterRegistry::with_builtins();
+    assert_eq!(
+        reg.len(),
+        60,
+        "expected 10 classic + 25 female + 25 male anime characters"
+    );
+
+    let classic = reg.characters_in_group("classic");
+    let female = reg.characters_in_group("anime-female");
+    let male = reg.characters_in_group("anime-male");
+    let anime_all = reg.characters_in_group("anime");
+    assert_eq!(classic.len(), 10);
+    assert_eq!(female.len(), 25);
+    assert_eq!(male.len(), 25);
+    assert_eq!(anime_all.len(), 50);
+
+    // Style archetype groups must be populated
+    for style in ["warriors", "mages", "school", "glam", "scifi", "fantasy"] {
+        assert!(
+            !reg.characters_in_group(style).is_empty(),
+            "style group '{style}' should not be empty"
+        );
+    }
+
+    let rig = AvatarRig::new();
+    let cam = Camera::default();
+    let cfg = RaymarchConfig::default();
+
+    let mut renders = Vec::with_capacity(anime_all.len());
+    for ch in &anime_all {
+        let scene = PluginHeadScene::new(ch.clone(), &rig, true);
+        let fb = render_scene(
+            &scene,
+            48,
+            24,
+            RenderMode::HalfBlock,
+            &cam,
+            ch.default_palette(),
+            &cfg,
+        );
+        let hits = fb.pixels.iter().filter(|p| p.hit).count();
+        assert!(
+            hits > 350,
+            "half-body anime character {} rendered too few pixels ({hits})",
+            ch.id()
+        );
+        // Verify shoulders/chest actually appear in the lower half of the framebuffer!
+        let lower_hits = fb.pixels[fb.pixels.len() / 2..]
+            .iter()
+            .filter(|p| p.hit)
+            .count();
+        assert!(
+            lower_hits > 120,
+            "half-body anime character {} missing chest/shoulders in lower frame ({lower_hits})",
+            ch.id()
+        );
+        renders.push((
+            ch.id().to_string(),
+            encode_frame(&fb, RenderMode::HalfBlock, true),
+        ));
+    }
+
+    for i in 0..renders.len() {
+        for j in (i + 1)..renders.len() {
+            assert_ne!(
+                renders[i].1, renders[j].1,
+                "anime characters {} and {} produced identical renders",
+                renders[i].0, renders[j].0
+            );
+        }
+    }
+}
+
+#[test]
+fn rust_and_json_character_plugins_and_custom_groups_work() {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    struct DemoRustPlugin;
+    impl CharacterPlugin for DemoRustPlugin {
+        fn id(&self) -> &str {
+            "demo_rust_bot"
+        }
+        fn display_name(&self) -> &str {
+            "Demo Rust Bot"
+        }
+        fn group(&self) -> &str {
+            "plugins"
+        }
+        fn eval(&self, p: Vec3, _pose: &CharacterPose) -> SdfHit {
+            SdfHit::new(sd_sphere(p, Vec3::ZERO, 0.95), MaterialId::Accent)
+        }
+    }
+
+    let mut engine = VoxGlyphEngine::builder()
+        .mode(RenderMode::HalfBlock)
+        .idle(false)
+        .build();
+
+    engine.register_plugin(Arc::new(DemoRustPlugin));
+    let loaded = engine
+        .load_plugin_file(Path::new("examples/plugins/cyber_fox.json"))
+        .expect("load cyber_fox.json");
+    assert_eq!(loaded, vec!["cyber_fox"]);
+
+    engine.create_group("my_squad", &["kitsune_bride", "demo_rust_bot", "cyber_fox"]);
+    assert_eq!(engine.registry().characters_in_group("my_squad").len(), 3);
+
+    assert!(engine.set_character_id("cyber_fox"));
+    let ansi_json = engine.render_ansi(40, 16);
+    assert!(ansi_json.contains('▀'));
+
+    assert!(engine.set_character_id("demo_rust_bot"));
+    let ansi_rust = engine.render_ansi(40, 16);
+    assert_ne!(ansi_json, ansi_rust);
+
+    engine.set_group("my_squad");
+    engine.set_morph(true);
+    engine.step(2.8);
+    let morph_frame = engine.render_ansi(40, 16);
+    assert!(morph_frame.contains('▀'));
+}
+
+#[test]
 fn all_10_characters_render_distinctly_from_front() {
     let rig = AvatarRig::new();
     let cam = Camera::default();
@@ -300,6 +425,69 @@ async fn axum_server_health_state_and_audio_upload_routes() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
     assert_eq!(json["character"], "human");
+    assert_eq!(json["total_characters"], 60);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/characters?group=anime-female")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["characters"].as_array().unwrap().len(), 25);
+
+    // GET & POST /api/audio-config live-switch TTS and STT providers
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/audio-config")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"tts_backend":"openai","tts_voice":"af_bella","tts_url":"http://localhost:8880/v1/audio/speech","stt_backend":"openai","stt_model":"whisper-1","stt_language":"ja"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["tts_backend"], "openai");
+    assert_eq!(json["tts_voice"], "af_bella");
+    assert_eq!(json["stt_backend"], "openai");
+    assert_eq!(json["stt_language"], "ja");
+
+    let plugin_json = std::fs::read_to_string("examples/plugins/cyber_fox.json").unwrap();
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/plugins")
+                .header("content-type", "application/json")
+                .body(Body::from(plugin_json))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["loaded"][0], "cyber_fox");
 
     let resp = app
         .clone()

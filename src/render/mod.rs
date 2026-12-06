@@ -241,7 +241,7 @@ pub fn render_scene_into<S: Scene>(
 
     let (bound_center, bound_radius) = scene.bounding_sphere();
     let bg_base = palette.background();
-    let rim_tint = palette.rim_color();
+    let rim_tint = scene.rim_override().unwrap_or_else(|| palette.rim_color());
 
     // Studio 3-point lighting directions (world space, face looks along +Z).
     let key_dir = Vec3::new(0.45, 0.72, 0.85).normalize();
@@ -318,7 +318,9 @@ pub fn render_scene_into<S: Scene>(
                     1.0
                 };
 
-                let props = palette.material(mat_id);
+                let props = scene
+                    .material_override(mat_id)
+                    .unwrap_or_else(|| palette.material(mat_id));
 
                 // Key diffuse + optional toon/cel quantization.
                 let mut key_diff = n.dot(key_dir).max(0.0);

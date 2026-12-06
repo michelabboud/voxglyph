@@ -1,7 +1,9 @@
 //! High-performance SIMD Signed Distance Function primitives & boolean ops.
 
+pub mod anime;
 pub mod characters;
 pub mod material;
+pub mod plugin;
 pub mod scene;
 
 use glam::Vec3;

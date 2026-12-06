@@ -1,13 +1,19 @@
 //! High-level embeddable [`VoxGlyphEngine`] facade for downstream Rust applications.
 //!
-//! Designed so any terminal app, TUI (`ratatui`), GUI (`egui`/`iced`), game (`bevy`/`wgpu`),
-//! AI voice agent, or web backend can drive a 3D SDF talking avatar in a few lines of Rust.
+//! Supports all 10 classic characters, all 25 anime characters, named character groups,
+//! Rust [`CharacterPlugin`] extensions, and zero-code JSON character plugins.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::Result;
 
 use crate::render::canvas::{encode_frame, encode_lines, encode_plain_ascii};
 use crate::render::{Camera, FrameBuffer, RaymarchConfig, RenderMode, render_scene_into};
 use crate::sdf::characters::{AvatarRig, CharacterKind, ExpressionKind};
 use crate::sdf::material::PaletteKind;
-use crate::sdf::scene::{MorphHeadScene, MorphTimeline, SingleHeadScene};
+use crate::sdf::plugin::{CharacterPlugin, CharacterRegistry};
+use crate::sdf::scene::{MorphTimeline, PluginHeadScene, PluginMorphScene, PluginMorphTimeline};
 
 #[cfg(feature = "audio")]
 use crate::audio::lipsync::LipSyncTrack;
@@ -15,7 +21,8 @@ use crate::audio::lipsync::LipSyncTrack;
 /// Ergonomic builder for [`VoxGlyphEngine`].
 #[derive(Debug, Clone)]
 pub struct VoxGlyphBuilder {
-    character: CharacterKind,
+    character_id: String,
+    group: Option<String>,
     palette: Option<PaletteKind>,
     mode: RenderMode,
     expression: ExpressionKind,
@@ -24,12 +31,14 @@ pub struct VoxGlyphBuilder {
     morph: bool,
     truecolor: bool,
     idle_enabled: bool,
+    registry: Option<CharacterRegistry>,
 }
 
 impl Default for VoxGlyphBuilder {
     fn default() -> Self {
         Self {
-            character: CharacterKind::Human,
+            character_id: "human".to_string(),
+            group: None,
             palette: None,
             mode: RenderMode::HalfBlock,
             expression: ExpressionKind::Neutral,
@@ -38,16 +47,37 @@ impl Default for VoxGlyphBuilder {
             morph: false,
             truecolor: true,
             idle_enabled: true,
+            registry: None,
         }
     }
 }
 
 impl VoxGlyphBuilder {
+    /// Select one of the 10 classic [`CharacterKind`] archetypes.
     pub fn character(mut self, character: CharacterKind) -> Self {
-        self.character = character;
+        self.character_id = character.name().to_string();
         self
     }
 
+    /// Select any character by string ID (classic, anime, Rust plugin, or JSON plugin).
+    pub fn character_id(mut self, id: impl Into<String>) -> Self {
+        self.character_id = id.into();
+        self
+    }
+
+    /// Restrict liquid morphing / cycling to a named character group (e.g. `"anime"`, `"classic"`).
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
+        self
+    }
+
+    /// Provide a pre-configured [`CharacterRegistry`] with custom plugins or groups.
+    pub fn registry(mut self, registry: CharacterRegistry) -> Self {
+        self.registry = Some(registry);
+        self
+    }
+
+    /// Explicitly override the color palette (disables per-character anime/plugin color overrides).
     pub fn palette(mut self, palette: PaletteKind) -> Self {
         self.palette = Some(palette);
         self
@@ -89,23 +119,54 @@ impl VoxGlyphBuilder {
     }
 
     pub fn build(self) -> VoxGlyphEngine {
+        let registry = self
+            .registry
+            .unwrap_or_else(CharacterRegistry::with_builtins);
+        let active_plugin = registry
+            .get(&self.character_id)
+            .or_else(|| registry.all().into_iter().next())
+            .expect("CharacterRegistry must contain at least one character");
+
+        let character_id = active_plugin.id().to_string();
+        let classic_kind = CharacterKind::from_name(&character_id).unwrap_or(CharacterKind::Human);
+        let use_plugin_colors = self.palette.is_none();
         let palette = self
             .palette
-            .unwrap_or_else(|| self.character.default_palette());
+            .unwrap_or_else(|| active_plugin.default_palette());
+
         let mut rig = AvatarRig::new();
         rig.idle_enabled = self.idle_enabled;
         rig.set_expression_instant(self.expression);
 
+        let group_chars = match self.group.as_deref() {
+            Some(g) => {
+                let list = registry.characters_in_group(g);
+                if list.is_empty() {
+                    registry.all()
+                } else {
+                    list
+                }
+            }
+            None => registry.all(),
+        };
+        let plugin_morph_timeline =
+            PluginMorphTimeline::new(group_chars, Some(&character_id), 2.2, 1.6);
+
         VoxGlyphEngine {
-            character: self.character,
+            character: classic_kind,
+            character_id,
+            active_group: self.group,
             palette,
+            use_plugin_colors,
             mode: self.mode,
             camera: self.camera,
             config: self.config,
             morph: self.morph,
             truecolor: self.truecolor,
             rig,
-            morph_timeline: MorphTimeline::new(self.character, 2.2, 1.6),
+            morph_timeline: MorphTimeline::new(classic_kind, 2.2, 1.6),
+            plugin_morph_timeline,
+            registry,
             fb: FrameBuffer::new(4, 4),
             #[cfg(feature = "audio")]
             lipsync: None,
@@ -121,16 +182,13 @@ struct AttachedLipSync {
 }
 
 /// Stateful, zero-allocation-per-frame 3D SDF talking-avatar engine.
-///
-/// Reuses its internal [`FrameBuffer`] across frames and supports rendering to:
-/// - ANSI truecolor strings (`render_ansi`, `render_lines`)
-/// - Plain monochrome ASCII (`render_plain_ascii`)
-/// - Raw packed RGB24 / RGBA32 pixel buffers (`render_rgb`, `render_rgba`) for GUIs, games, and video
-/// - Full [`FrameBuffer`] access (`render_framebuffer`)
 #[derive(Debug, Clone)]
 pub struct VoxGlyphEngine {
     pub character: CharacterKind,
+    pub character_id: String,
+    pub active_group: Option<String>,
     pub palette: PaletteKind,
+    pub use_plugin_colors: bool,
     pub mode: RenderMode,
     pub camera: Camera,
     pub config: RaymarchConfig,
@@ -138,6 +196,8 @@ pub struct VoxGlyphEngine {
     pub truecolor: bool,
     pub rig: AvatarRig,
     pub morph_timeline: MorphTimeline,
+    pub plugin_morph_timeline: PluginMorphTimeline,
+    registry: CharacterRegistry,
     fb: FrameBuffer,
     #[cfg(feature = "audio")]
     lipsync: Option<AttachedLipSync>,
@@ -150,23 +210,88 @@ impl Default for VoxGlyphEngine {
 }
 
 impl VoxGlyphEngine {
-    /// Create a [`VoxGlyphBuilder`] to configure the engine.
     pub fn builder() -> VoxGlyphBuilder {
         VoxGlyphBuilder::default()
     }
 
-    /// Create an engine with default settings for the given character.
     pub fn new(character: CharacterKind) -> Self {
         Self::builder().character(character).build()
     }
 
+    /// Access the underlying [`CharacterRegistry`].
+    pub fn registry(&self) -> &CharacterRegistry {
+        &self.registry
+    }
+
+    /// Mutably access the [`CharacterRegistry`] to register plugins or manage groups.
+    pub fn registry_mut(&mut self) -> &mut CharacterRegistry {
+        &mut self.registry
+    }
+
+    /// Register a custom Rust [`CharacterPlugin`] directly on the engine.
+    pub fn register_plugin(&mut self, plugin: Arc<dyn CharacterPlugin>) {
+        self.registry.register(plugin);
+    }
+
+    /// Load a JSON character plugin file and register its character(s).
+    pub fn load_plugin_file(&mut self, path: &Path) -> Result<Vec<String>> {
+        self.registry.load_json_file(path)
+    }
+
+    /// Load all `*.json` character plugins from a directory.
+    pub fn load_plugin_dir(&mut self, dir: &Path) -> Result<Vec<String>> {
+        self.registry.load_plugin_dir(dir)
+    }
+
+    /// Define a custom named character group (e.g. `"favorites"`).
+    pub fn create_group(&mut self, name: impl Into<String>, character_ids: &[&str]) {
+        self.registry.create_group(name, character_ids);
+    }
+
     pub fn set_character(&mut self, character: CharacterKind) {
         self.character = character;
+        self.character_id = character.name().to_string();
         self.morph = false;
+    }
+
+    /// Switch active character by string ID (classic, anime, or plugin). Returns `true` if found.
+    pub fn set_character_id(&mut self, id: &str) -> bool {
+        let Some(plugin) = self.registry.get(id) else {
+            return false;
+        };
+        self.character_id = plugin.id().to_string();
+        if let Some(classic) = CharacterKind::from_name(&self.character_id) {
+            self.character = classic;
+        }
+        if self.use_plugin_colors {
+            self.palette = plugin.default_palette();
+        }
+        self.morph = false;
+        true
+    }
+
+    /// Set the active character group used for liquid morphing (`"all"`, `"classic"`, `"anime"`, etc.).
+    pub fn set_group(&mut self, group: impl Into<String>) {
+        let g = group.into();
+        let chars = self.registry.characters_in_group(&g);
+        if !chars.is_empty() {
+            self.plugin_morph_timeline =
+                PluginMorphTimeline::new(chars, Some(&self.character_id), 2.2, 1.6);
+        }
+        self.active_group = Some(g);
     }
 
     pub fn set_palette(&mut self, palette: PaletteKind) {
         self.palette = palette;
+        self.use_plugin_colors = false;
+    }
+
+    /// Restore each character's own signature anime/plugin colors.
+    pub fn use_character_colors(&mut self) {
+        self.use_plugin_colors = true;
+        if let Some(plugin) = self.registry.get(&self.character_id) {
+            self.palette = plugin.default_palette();
+        }
     }
 
     pub fn set_mode(&mut self, mode: RenderMode) {
@@ -183,12 +308,24 @@ impl VoxGlyphEngine {
 
     pub fn set_morph(&mut self, enabled: bool) {
         if enabled && !self.morph {
+            let seq = match self.active_group.as_deref() {
+                Some(g) => {
+                    let list = self.registry.characters_in_group(g);
+                    if list.is_empty() {
+                        self.registry.all()
+                    } else {
+                        list
+                    }
+                }
+                None => self.registry.all(),
+            };
+            self.plugin_morph_timeline =
+                PluginMorphTimeline::new(seq, Some(&self.character_id), 2.2, 1.6);
             self.morph_timeline = MorphTimeline::new(self.character, 2.2, 1.6);
         }
         self.morph = enabled;
     }
 
-    /// Drive mouth shape directly (e.g., from your own audio stream, viseme stream, or mic).
     pub fn set_mouth(&mut self, openness: f32, width: f32, pucker: f32) {
         self.rig.set_mouth(openness, width, pucker);
     }
@@ -205,8 +342,6 @@ impl VoxGlyphEngine {
         self.rig.reset_tilt();
     }
 
-    /// Attach a pre-analyzed [`LipSyncTrack`]; subsequent calls to [`step`](Self::step)
-    /// automatically animate the 3D mouth in sync until the track ends.
     #[cfg(feature = "audio")]
     pub fn attach_lipsync(&mut self, track: LipSyncTrack) {
         self.lipsync = Some(AttachedLipSync {
@@ -215,7 +350,6 @@ impl VoxGlyphEngine {
         });
     }
 
-    /// Seek an attached [`LipSyncTrack`] to an exact playback timestamp (in seconds).
     #[cfg(feature = "audio")]
     pub fn seek_lipsync(&mut self, timestamp_secs: f32) {
         if let Some(ls) = self.lipsync.as_mut() {
@@ -225,14 +359,12 @@ impl VoxGlyphEngine {
         }
     }
 
-    /// Detach any active [`LipSyncTrack`] and release mouth override.
     #[cfg(feature = "audio")]
     pub fn clear_lipsync(&mut self) {
         self.lipsync = None;
         self.rig.clear_mouth_override();
     }
 
-    /// Returns `true` if an attached [`LipSyncTrack`] is still actively playing.
     #[cfg(feature = "audio")]
     pub fn is_speaking(&self) -> bool {
         self.lipsync
@@ -240,8 +372,6 @@ impl VoxGlyphEngine {
             .is_some_and(|ls| ls.cursor_secs <= ls.track.duration_secs)
     }
 
-    /// Advance animation, breathing, blinks, expression blending, liquid morphing,
-    /// and any attached lip-sync track by `dt` seconds.
     pub fn step(&mut self, dt: f32) {
         let dt = dt.clamp(0.0, 0.25);
 
@@ -260,17 +390,15 @@ impl VoxGlyphEngine {
         self.rig.update(dt);
         if self.morph {
             self.morph_timeline.update(dt);
+            self.plugin_morph_timeline.update(dt);
         }
     }
 
-    /// Render the current avatar pose into the reusable internal [`FrameBuffer`] sized for
-    /// a terminal grid of `(cols, rows)` using `self.mode`.
     pub fn render_framebuffer(&mut self, cols: usize, rows: usize) -> &FrameBuffer {
         let (pw, ph) = self.mode.pixel_dims(cols, rows);
         self.render_pixel_grid(pw, ph, self.mode)
     }
 
-    /// Render a single ANSI multi-line terminal frame.
     pub fn render_ansi(&mut self, cols: usize, rows: usize) -> String {
         let mode = self.mode;
         let truecolor = self.truecolor;
@@ -278,7 +406,6 @@ impl VoxGlyphEngine {
         encode_frame(fb, mode, truecolor)
     }
 
-    /// Render individual ANSI terminal lines (ideal for diff-buffered TUIs such as `ratatui`).
     pub fn render_lines(&mut self, cols: usize, rows: usize) -> Vec<String> {
         let mode = self.mode;
         let truecolor = self.truecolor;
@@ -286,16 +413,11 @@ impl VoxGlyphEngine {
         encode_lines(fb, mode, truecolor)
     }
 
-    /// Render monochrome plain ASCII (no ANSI escape sequences).
     pub fn render_plain_ascii(&mut self, cols: usize, rows: usize) -> String {
         let fb = self.render_pixel_grid(cols.max(4), rows.max(4), RenderMode::Ascii);
         encode_plain_ascii(fb)
     }
 
-    /// Render a square-pixel raw packed RGB24 buffer (`width * height * 3` bytes).
-    ///
-    /// Ready to upload directly to GPU textures (`wgpu`, `egui`, `bevy`), encode to PNG/MP4,
-    /// or stream over binary WebSockets.
     pub fn render_rgb(&mut self, pixel_width: usize, pixel_height: usize) -> Vec<u8> {
         let fb = self.render_pixel_grid(
             pixel_width.max(4),
@@ -309,10 +431,6 @@ impl VoxGlyphEngine {
         out
     }
 
-    /// Render a square-pixel raw packed RGBA32 buffer (`width * height * 4` bytes).
-    ///
-    /// When `transparent_bg` is `true`, background rays have `alpha = 0` so you can
-    /// composite the sculpted 3D avatar directly over games, desktop overlays, or UI panels.
     pub fn render_rgba(
         &mut self,
         pixel_width: usize,
@@ -345,9 +463,10 @@ impl VoxGlyphEngine {
             self.fb = FrameBuffer::new(pixel_width, pixel_height);
         }
 
-        if self.morph {
-            let (a, b, alpha) = self.morph_timeline.current_pair();
-            let scene = MorphHeadScene::new(a, b, alpha, &self.rig);
+        if self.morph
+            && let Some((a, b, alpha)) = self.plugin_morph_timeline.current_pair()
+        {
+            let scene = PluginMorphScene::new(a, b, alpha, &self.rig, self.use_plugin_colors);
             render_scene_into(
                 &scene,
                 &mut self.fb,
@@ -356,8 +475,11 @@ impl VoxGlyphEngine {
                 self.palette,
                 &self.config,
             );
-        } else {
-            let scene = SingleHeadScene::new(self.character, &self.rig);
+            return &self.fb;
+        }
+
+        if let Some(plugin) = self.registry.get(&self.character_id) {
+            let scene = PluginHeadScene::new(plugin, &self.rig, self.use_plugin_colors);
             render_scene_into(
                 &scene,
                 &mut self.fb,

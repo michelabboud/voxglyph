@@ -48,7 +48,7 @@ impl TtsBackendKind {
 }
 
 /// Configuration for synthesizing speech.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsConfig {
     pub backend: TtsBackendKind,
     pub voice: Option<String>,

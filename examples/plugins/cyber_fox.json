@@ -1,0 +1,56 @@
+{
+  "id": "cyber_fox",
+  "display_name": "Cyber Fox (JSON Plugin)",
+  "group": "custom",
+  "description": "Drop-in JSON plugin character with neon cyan fox ears and glowing visor",
+  "default_palette": "neon",
+  "scale": 0.90,
+  "head_radii": [0.95, 1.00, 0.92],
+  "eye_x": 0.34,
+  "eye_y": 0.14,
+  "eye_radius": 0.22,
+  "mouth_y": -0.44,
+  "blush": true,
+  "colors": {
+    "skin": [0.95, 0.85, 0.78],
+    "hair": [0.16, 0.20, 0.34],
+    "pupil": [0.10, 0.95, 1.0],
+    "accessory": [0.05, 0.95, 0.92],
+    "accent": [0.98, 0.20, 0.78],
+    "blush": [1.0, 0.44, 0.62],
+    "rim": [0.05, 1.0, 0.92],
+    "accessory_emissive": 0.40,
+    "accent_emissive": 0.35,
+    "pupil_emissive": 0.30
+  },
+  "parts": [
+    {
+      "shape": "ellipsoid",
+      "center": [0.0, 0.34, -0.12],
+      "radii": [1.04, 0.92, 0.98],
+      "op": "union",
+      "material": "hair",
+      "smooth": 0.08
+    },
+    {
+      "shape": "round_cone",
+      "a": [0.52, 0.82, 0.0],
+      "b": [0.88, 1.72, 0.10],
+      "r1": 0.26,
+      "r2": 0.04,
+      "op": "union",
+      "material": "accent",
+      "smooth": 0.06,
+      "mirror_x": true
+    },
+    {
+      "shape": "rounded_box",
+      "center": [0.0, 0.56, 0.82],
+      "half_extents": [0.58, 0.11, 0.12],
+      "radius": 0.04,
+      "op": "union",
+      "material": "accessory",
+      "smooth": 0.02
+    }
+  ]
+}
