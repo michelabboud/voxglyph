@@ -6,10 +6,10 @@
 //!
 //! ```toml
 //! # Core 3D SDF + Rayon renderer only (zero async/HTTP/CLI overhead):
-//! voxglyph = { version = "0.3", default-features = false }
+//! voxglyph = { version = "0.4", default-features = false }
 //!
 //! # Or opt into audio lip-sync, TTS/STT, terminal UI, or embeddable Axum server:
-//! voxglyph = { version = "0.3", default-features = false, features = ["audio", "tts"] }
+//! voxglyph = { version = "0.4", default-features = false, features = ["audio", "tts"] }
 //! ```
 //!
 //! Render a talking 3D avatar in 5 lines of Rust:
@@ -63,6 +63,10 @@ pub mod prelude {
         builtin_female_anime, builtin_male_anime,
     };
     pub use crate::sdf::characters::{AvatarRig, CharacterKind, ExpressionKind, ExpressionParams};
+    pub use crate::sdf::heads::{
+        HeadAccessory, HeadFacialHair, HeadGender, HeadHair, HeadwearStyle, HumanHeadAvatar,
+        builtin_female_heads, builtin_human_heads, builtin_male_heads,
+    };
     pub use crate::sdf::material::{
         CharacterColors, MaterialId, MaterialProps, PaletteKind, SdfHit,
     };

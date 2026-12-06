@@ -14,7 +14,7 @@
 
 **VoxGlyph** is a pure-Rust **3D Signed Distance Field (SDF) talking-avatar library and CLI** built for both **embedding into other Rust projects** (TUIs, AI voice agents, games, desktop overlays, web backends) and **running standalone** in your terminal or browser.
 
-It ships with **84 built-in 3D characters** (**24 realistic half-body human portraits** — 12 female & 12 male, **50 half-body anime characters** — 25 female & 25 male, plus **10 classic heads**), **character groups**, **Rust & zero-code JSON character plugins**, **3-point studio lighting with AO & Fresnel rim light**, **live expressions**, **liquid 3D SDF morphing**, **universal FFT lip-sync**, and **runtime-switchable TTS & STT** in a single native binary.
+It ships with **108 built-in 3D characters** (**24 close-up human heads** — 12 female & 12 male, **24 realistic half-body portraits** — 12 female & 12 male, **50 half-body anime characters** — 25 female & 25 male, plus **10 classic heads**), **character groups**, **Rust & zero-code JSON character plugins**, **3-point studio lighting with AO & Fresnel rim light**, **live expressions**, **liquid 3D SDF morphing**, **universal FFT lip-sync**, and **runtime-switchable TTS & STT** in a single native binary.
 
 ---
 
@@ -22,11 +22,11 @@ It ships with **84 built-in 3D characters** (**24 realistic half-body human port
 
 Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 
-| Render Mode | Pixel Grid | Classic Head | Realistic Half-Body | Anime Half-Body |
-| :--- | :--- | ---: | ---: | ---: |
-| **ASCII Truecolor** | `80 × 30` (2,400 rays) | **466.6 FPS** (`2.14 ms`) | **335.9 FPS** (`2.98 ms`) | **234.0 FPS** (`4.27 ms`) |
-| **Half-Block HD (`▀`)** | `80 × 60` (4,800 rays) | **329.8 FPS** (`3.03 ms`) | **217.2 FPS** (`4.61 ms`) | **204.9 FPS** (`4.88 ms`) |
-| **Braille Contour (`⣿`)** | `160 × 120` (19,200 rays) | **222.3 FPS** (`4.50 ms`) | **118.4 FPS** (`8.44 ms`) | **123.3 FPS** (`8.11 ms`) |
+| Render Mode | Pixel Grid | Classic Head | Close-Up Human Head | Realistic Half-Body | Anime Half-Body |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| **ASCII Truecolor** | `80 × 30` (2,400 rays) | **466.6 FPS** (`2.14 ms`) | **400.9 FPS** (`2.49 ms`) | **335.9 FPS** (`2.98 ms`) | **234.0 FPS** (`4.27 ms`) |
+| **Half-Block HD (`▀`)** | `80 × 60` (4,800 rays) | **329.8 FPS** (`3.03 ms`) | **241.8 FPS** (`4.14 ms`) | **217.2 FPS** (`4.61 ms`) | **204.9 FPS** (`4.88 ms`) |
+| **Braille Contour (`⣿`)** | `160 × 120` (19,200 rays) | **222.3 FPS** (`4.50 ms`) | **66.9 FPS** (`14.96 ms`) | **118.4 FPS** (`8.44 ms`) | **123.3 FPS** (`8.11 ms`) |
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/render-modes.png" alt="VoxGlyph ASCII vs Half-Block HD vs Braille comparison" width="100%" />
@@ -34,12 +34,15 @@ Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 
 ---
 
-## 84 Sculpted 3D Characters & Groups
+## 108 Sculpted 3D Characters & Groups
 
 ### Character Groups
 
 | Group | Count | Highlights |
 | :--- | ---: | :--- |
+| `heads-female` | 12 | Close-up female human heads (beanies, berets, caps, afro, braids, puff-bun, glasses, headphones, silver) |
+| `heads-male` | 12 | Close-up male human heads (full beards, mustache, goatee, high-top fade, bald + headphones, aviators, beanie, cap) |
+| `heads` | 24 | Umbrella group combining all 24 close-up human heads |
 | `realistic-female` | 12 | Anatomical half-body female portraits (exec, anchor, tech lead, doctor, podcaster, architect, vocalist, mentor) |
 | `realistic-male` | 12 | Anatomical half-body male portraits with beards/stubble/glasses (CEO, founder, surgeon, professor, audio eng., pilot) |
 | `realistic` | 24 | Umbrella group combining all 24 realistic human avatars (`professional` tag also available) |
@@ -48,6 +51,18 @@ Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 | `anime` | 50 | Umbrella group combining all 50 half-body anime characters |
 | `classic` | 10 | `human`, `robot`, `cat`, `dog`, `alien`, `skull`, `monster`, `cyclops`, `fish`, `baby` |
 | **Style Groups** | — | `professional`, `warriors`, `mages`, `school`, `glam`, `scifi`, `fantasy` — plus custom groups (`create_group`) & plugins |
+
+### 12 Close-Up Female Human Heads (`--group heads-female`)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/heads-female-gallery.png" alt="12 Close-Up Female Human Heads" width="100%" />
+</p>
+
+### 12 Close-Up Male Human Heads (`--group heads-male`)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/heads-male-gallery.png" alt="12 Close-Up Male Human Heads" width="100%" />
+</p>
 
 ### 12 Realistic Half-Body Female Avatars (`--group realistic-female`)
 
@@ -140,17 +155,64 @@ engine.set_character_id("my_orb");
 | `cli` | yes | Standalone `voxglyph` CLI binary |
 
 ```toml
-# Minimal core renderer + 84 characters + groups + JSON/Rust plugins:
-voxglyph = { version = "0.3", default-features = false }
+# Minimal core renderer + 108 characters + groups + JSON/Rust plugins:
+voxglyph = { version = "0.4", default-features = false }
 
 # Add WAV/MP3/OGG/FLAC FFT lip-sync:
-voxglyph = { version = "0.3", default-features = false, features = ["audio"] }
+voxglyph = { version = "0.4", default-features = false, features = ["audio"] }
 
 # Add TTS + STT + embeddable Axum Live Studio:
-voxglyph = "0.3"
+voxglyph = "0.4"
 ```
 
-### Runnable Library Examples
+### Connecting VoxGlyph to a Chat / LLM or TTS (Runnable Demos)
+
+VoxGlyph ships with 4 complete demos showing how to connect any chatbot, LLM (Ollama, OpenAI, LM Studio, vLLM, Anthropic), or TTS engine:
+
+#### 1. Rust Library -> Direct TTS + Live Lip-Sync ([examples/tts_lipsync_demo.rs](examples/tts_lipsync_demo.rs))
+```bash
+# Offline zero-API-key speech with eSpeak-NG:
+cargo run --example tts_lipsync_demo -- "Hello! I am Aria speaking with real-time lip-sync."
+
+# Or plug into local Kokoro / Chatterbox / OpenAI TTS:
+TTS_BACKEND=openai TTS_URL=http://localhost:8880/v1/audio/speech TTS_MODEL=kokoro TTS_VOICE=af_bella \
+  VOXGLYPH_CHARACTER=aria_head cargo run --example tts_lipsync_demo -- "Neural voice lip-sync!"
+```
+
+#### 2. Rust Interactive Chat / LLM + TTS Avatar ([examples/chat_tts_demo.rs](examples/chat_tts_demo.rs))
+```bash
+# Instant local demo (built-in responder + offline eSpeak-NG):
+cargo run --example chat_tts_demo
+
+# Connect to local Ollama (e.g. llama3.2):
+CHAT_API_URL=http://localhost:11434/v1/chat/completions CHAT_MODEL=llama3.2 \
+  VOXGLYPH_CHARACTER=lucas_head cargo run --example chat_tts_demo
+
+# Connect to OpenAI Chat + OpenAI TTS:
+OPENAI_API_KEY=sk-... CHAT_MODEL=gpt-4o-mini TTS_BACKEND=openai TTS_VOICE=nova \
+  VOXGLYPH_CHARACTER=aria_head cargo run --example chat_tts_demo
+```
+
+#### 3. Python Chatbot / AI Agent -> Live Web Studio ([demos/chat_bridge.py](demos/chat_bridge.py))
+Zero external Python dependencies — drives `voxglyph --serve` over HTTP (`thinking` expression while LLM generates -> matching emotion + `POST /api/speak` with live browser audio & lip-sync):
+```bash
+# Terminal 1: start the Live Web Studio and open http://127.0.0.1:8765/
+voxglyph --serve --character aria_head --port 8765
+
+# Terminal 2: connect Ollama, OpenAI, or run the built-in local chat demo
+CHAT_API_URL=http://localhost:11434/v1/chat/completions CHAT_MODEL=llama3.2 python3 demos/chat_bridge.py
+```
+
+#### 4. Shell / `curl` / Pipe Any CLI Agent ([demos/curl_tts_chat.sh](demos/curl_tts_chat.sh))
+```bash
+# Pipe any CLI LLM directly into terminal lip-sync:
+ollama run llama3.2 "Greet me in one short sentence" | voxglyph --character dante_head --stdin
+
+# Or control the running Web Studio via curl:
+./demos/curl_tts_chat.sh
+```
+
+### Other Library Examples
 
 ```bash
 cargo run --example basic_embed --no-default-features

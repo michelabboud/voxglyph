@@ -2,6 +2,7 @@
 
 pub mod anime;
 pub mod characters;
+pub mod heads;
 pub mod material;
 pub mod plugin;
 pub mod realistic;

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::anime::builtin_anime_characters;
 use super::characters::{AvatarRig, BakedHead, CharacterKind};
+use super::heads::builtin_human_heads;
 use super::material::{CharacterColors, MaterialId, PaletteKind, SdfHit};
 use super::realistic::builtin_realistic_characters;
 use super::{
@@ -519,7 +520,7 @@ impl Default for CharacterRegistry {
 }
 
 impl CharacterRegistry {
-    /// Create a registry pre-loaded with all 10 `classic`, 24 `realistic`, and 50 `anime` characters (84 total).
+    /// Create a registry pre-loaded with all 10 `classic`, 24 `heads`, 24 `realistic`, and 50 `anime` characters (108 total).
     pub fn with_builtins() -> Self {
         let mut reg = Self {
             order: Vec::new(),
@@ -529,6 +530,9 @@ impl CharacterRegistry {
 
         for &kind in CharacterKind::ALL {
             reg.register(Arc::new(ClassicCharacterAdapter(kind)));
+        }
+        for head in builtin_human_heads() {
+            reg.register(Arc::new(head));
         }
         for real in builtin_realistic_characters() {
             reg.register(Arc::new(real));
@@ -608,6 +612,9 @@ impl CharacterRegistry {
     pub fn groups(&self) -> Vec<String> {
         let mut names = Vec::new();
         let preferred = [
+            "heads",
+            "heads-female",
+            "heads-male",
             "realistic",
             "realistic-female",
             "realistic-male",
