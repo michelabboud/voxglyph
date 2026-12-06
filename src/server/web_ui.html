@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VoxGlyph — Live 3D SDF Talking Avatar Studio</title>
+<style>
+  :root {
+    --bg: #080c14;
+    --panel: rgba(16, 23, 38, 0.86);
+    --border: rgba(100, 145, 210, 0.22);
+    --accent: #38bdf8;
+    --accent2: #a855f7;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 20%, #111c33 0%, var(--bg) 65%);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 12, 20, 0.72);
+    backdrop-filter: blur(10px);
+  }
+  .brand {
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    font-size: 1.15rem;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .pill {
+    font-size: 0.78rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill.ok { color: #4ade80; border-color: rgba(74, 222, 128, 0.35); }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 18px;
+    padding: 18px 24px;
+    flex: 1;
+    max-width: 1320px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .stage {
+    position: relative;
+    background: #060910;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 460px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    max-height: 74vh;
+    object-fit: contain;
+    image-rendering: auto;
+  }
+  #asciiOverlay {
+    display: none;
+    margin: 0;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+    line-height: 1.05;
+    white-space: pre;
+    color: #38bdf8;
+  }
+  .hud {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    font-size: 0.76rem;
+    color: var(--muted);
+    background: rgba(8, 12, 20, 0.72);
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    backdrop-filter: blur(12px);
+  }
+  .section-title {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  select, input[type="text"], textarea, button {
+    width: 100%;
+    font: inherit;
+    color: var(--text);
+    background: rgba(9, 14, 24, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+  }
+  textarea { resize: vertical; min-height: 68px; }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: scale(0.98); }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #7c3aed);
+    border-color: transparent;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: var(--accent);
+    color: #7dd3fc;
+  }
+  .status-log {
+    font-size: 0.78rem;
+    color: var(--muted);
+    min-height: 20px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">VOXGLYPH // RUST 3D SDF ENGINE</div>
+  <div id="connPill" class="pill">Connecting...</div>
+</header>
+
+<main>
+  <section class="stage">
+    <canvas id="viewport" width="180" height="135"></canvas>
+    <pre id="asciiOverlay"></pre>
+    <div id="hud" class="hud">Ready</div>
+  </section>
+
+  <aside class="panel">
+    <div>
+      <div class="section-title">Character &amp; Palette</div>
+      <div class="btn-row">
+        <select id="characterSelect">
+          <option value="human">Human</option>
+          <option value="robot">Robot</option>
+          <option value="cat">Cat</option>
+          <option value="dog">Dog</option>
+          <option value="alien">Alien</option>
+          <option value="skull">Skull</option>
+          <option value="monster">Monster</option>
+          <option value="cyclops">Cyclops</option>
+          <option value="fish">Fish</option>
+          <option value="baby">Baby</option>
+        </select>
+        <select id="paletteSelect">
+          <option value="studio">Studio</option>
+          <option value="robot">Robot</option>
+          <option value="sunset">Sunset</option>
+          <option value="ghost">Ghost</option>
+          <option value="neon">Neon</option>
+          <option value="alien">Alien</option>
+          <option value="ocean">Ocean</option>
+          <option value="mono">Mono</option>
+        </select>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Expression &amp; Mode</div>
+      <div class="btn-row">
+        <select id="expressionSelect">
+          <option value="neutral">Neutral</option>
+          <option value="happy">Happy</option>
+          <option value="angry">Angry</option>
+          <option value="surprised">Surprised</option>
+          <option value="sad">Sad</option>
+          <option value="wink">Wink</option>
+          <option value="thinking">Thinking</option>
+          <option value="excited">Excited</option>
+        </select>
+        <button id="morphBtn" type="button">Liquid Morph: OFF</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">View Mode</div>
+      <div class="btn-row">
+        <button id="hdViewBtn" type="button" class="btn-active">3D Shaded HD</button>
+        <button id="asciiViewBtn" type="button">Live ASCII</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Speak with TTS Lip-Sync</div>
+      <textarea id="speakInput" placeholder="Type something for VoxGlyph to say...">Hello! I am VoxGlyph, a real-time 3D SDF avatar written in Rust.</textarea>
+      <div style="height: 8px;"></div>
+      <button id="speakBtn" type="button" class="btn-primary">Speak Now</button>
+    </div>
+
+    <div>
+      <div class="section-title">Audio File &amp; Live Microphone</div>
+      <div class="btn-row">
+        <button id="uploadBtn" type="button">Upload Audio</button>
+        <button id="micBtn" type="button">Live Mic: OFF</button>
+      </div>
+      <input id="fileInput" type="file" accept="audio/*" style="display:none" />
+    </div>
+
+    <div id="statusLog" class="status-log">Streaming live Rust Rayon raymarching over WebSocket.</div>
+  </aside>
+</main>
+
+<script>
+const canvas = document.getElementById('viewport');
+const ctx = canvas.getContext('2d');
+const asciiOverlay = document.getElementById('asciiOverlay');
+const connPill = document.getElementById('connPill');
+const hud = document.getElementById('hud');
+const statusLog = document.getElementById('statusLog');
+
+const charSel = document.getElementById('characterSelect');
+const palSel = document.getElementById('paletteSelect');
+const exprSel = document.getElementById('expressionSelect');
+const morphBtn = document.getElementById('morphBtn');
+const hdViewBtn = document.getElementById('hdViewBtn');
+const asciiViewBtn = document.getElementById('asciiViewBtn');
+const speakBtn = document.getElementById('speakBtn');
+const speakInput = document.getElementById('speakInput');
+const uploadBtn = document.getElementById('uploadBtn');
+const fileInput = document.getElementById('fileInput');
+const micBtn = document.getElementById('micBtn');
+
+const RAMP = " .,:;i1tfLCG08@";
+let ws = null;
+let morphActive = false;
+let asciiMode = false;
+let frameCount = 0;
+let lastFpsTs = performance.now();
+let currentFps = 0;
+let activeAudio = null;
+let micStream = null;
+let micRaf = null;
+
+function setStatus(msg) { statusLog.textContent = msg; }
+
+function sendState() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({
+    type: 'state',
+    character: charSel.value,
+    palette: palSel.value,
+    expression: exprSel.value,
+    morph: morphActive
+  }));
+}
+
+function renderRgbFrame(buffer) {
+  const view = new DataView(buffer);
+  const w = view.getUint16(0, true);
+  const h = view.getUint16(2, true);
+  const rgb = new Uint8Array(buffer, 4);
+
+  if (asciiMode) {
+    canvas.style.display = 'none';
+    asciiOverlay.style.display = 'block';
+    const stepX = Math.max(1, Math.floor(w / 90));
+    const stepY = Math.max(1, Math.floor(h / 42));
+    let out = '';
+    for (let y = 0; y < h; y += stepY) {
+      for (let x = 0; x < w; x += stepX) {
+        const idx = (y * w + x) * 3;
+        const luma = (0.299 * rgb[idx] + 0.587 * rgb[idx + 1] + 0.114 * rgb[idx + 2]) / 255;
+        const ch = luma < 0.08 ? ' ' : RAMP[Math.min(RAMP.length - 1, Math.floor(luma * RAMP.length))];
+        out += ch;
+      }
+      out += '\n';
+    }
+    asciiOverlay.textContent = out;
+  } else {
+    asciiOverlay.style.display = 'none';
+    canvas.style.display = 'block';
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const img = ctx.createImageData(w, h);
+    const dst = img.data;
+    for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+      dst[j] = rgb[i];
+      dst[j + 1] = rgb[i + 1];
+      dst[j + 2] = rgb[i + 2];
+      dst[j + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTs >= 1000) {
+    currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+    frameCount = 0;
+    lastFpsTs = now;
+    hud.textContent = `${charSel.value} | ${exprSel.value} | ${w}x${h} | ${currentFps} FPS`;
+  }
+}
+
+function playLipSyncBroadcast(msg) {
+  if (!msg.audio_b64) return;
+  if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+  const audio = new Audio(`data:${msg.mime || 'audio/wav'};base64,${msg.audio_b64}`);
+  activeAudio = audio;
+  audio.play().catch(() => {});
+  setStatus(`Speaking (${(msg.duration_secs || 0).toFixed(1)}s): ${msg.text || 'audio clip'}`);
+}
+
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    connPill.textContent = 'Connected';
+    connPill.classList.add('ok');
+  };
+  ws.onclose = () => {
+    connPill.textContent = 'Reconnecting...';
+    connPill.classList.remove('ok');
+    setTimeout(connectWs, 1200);
+  };
+  ws.onmessage = (ev) => {
+    if (ev.data instanceof ArrayBuffer) {
+      renderRgbFrame(ev.data);
+      return;
+    }
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'state') {
+        if (msg.character) charSel.value = msg.character;
+        if (msg.palette) palSel.value = msg.palette;
+        if (msg.expression) exprSel.value = msg.expression;
+        if (typeof msg.morph === 'boolean') {
+          morphActive = msg.morph;
+          morphBtn.textContent = `Liquid Morph: ${morphActive ? 'ON' : 'OFF'}`;
+          morphBtn.classList.toggle('btn-active', morphActive);
+        }
+      } else if (msg.type === 'speak') {
+        playLipSyncBroadcast(msg);
+      }
+    } catch (_) {}
+  };
+}
+
+charSel.onchange = sendState;
+palSel.onchange = sendState;
+exprSel.onchange = sendState;
+
+morphBtn.onclick = () => {
+  morphActive = !morphActive;
+  morphBtn.textContent = `Liquid Morph: ${morphActive ? 'ON' : 'OFF'}`;
+  morphBtn.classList.toggle('btn-active', morphActive);
+  sendState();
+};
+
+hdViewBtn.onclick = () => {
+  asciiMode = false;
+  hdViewBtn.classList.add('btn-active');
+  asciiViewBtn.classList.remove('btn-active');
+};
+asciiViewBtn.onclick = () => {
+  asciiMode = true;
+  asciiViewBtn.classList.add('btn-active');
+  hdViewBtn.classList.remove('btn-active');
+};
+
+speakBtn.onclick = async () => {
+  const text = speakInput.value.trim();
+  if (!text) return;
+  speakBtn.disabled = true;
+  setStatus('Synthesizing speech...');
+  try {
+    const res = await fetch('/api/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Speak failed');
+    setStatus(`Lip-syncing (${data.duration_secs.toFixed(1)}s)`);
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  } finally {
+    speakBtn.disabled = false;
+  }
+};
+
+uploadBtn.onclick = () => fileInput.click();
+fileInput.onchange = async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  setStatus(`Analyzing ${file.name}...`);
+  const bytes = await file.arrayBuffer();
+  const ext = (file.name.split('.').pop() || 'wav').toLowerCase();
+  try {
+    const res = await fetch(`/api/speak-audio?ext=${encodeURIComponent(ext)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: bytes
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    setStatus(`Lip-syncing uploaded audio (${data.duration_secs.toFixed(1)}s)`);
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  }
+  fileInput.value = '';
+};
+
+micBtn.onclick = async () => {
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+    if (micRaf) cancelAnimationFrame(micRaf);
+    micBtn.textContent = 'Live Mic: OFF';
+    micBtn.classList.remove('btn-active');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'mouth', openness: 0, width: 1, pucker: 0, active: false }));
+    }
+    setStatus('Live mic stopped.');
+    return;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const actx = new AudioContext();
+    const src = actx.createMediaStreamSource(micStream);
+    const analyser = actx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+    const timeData = new Float32Array(analyser.fftSize);
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    micBtn.textContent = 'Live Mic: ON';
+    micBtn.classList.add('btn-active');
+    setStatus('Live microphone lip-sync active.');
+
+    const tick = () => {
+      if (!micStream) return;
+      analyser.getFloatTimeDomainData(timeData);
+      analyser.getByteFrequencyData(freqData);
+      let sq = 0;
+      for (let i = 0; i < timeData.length; i++) sq += timeData[i] * timeData[i];
+      const rms = Math.sqrt(sq / timeData.length);
+      let wSum = 0, mSum = 0;
+      for (let i = 1; i < freqData.length; i++) {
+        wSum += i * freqData[i];
+        mSum += freqData[i];
+      }
+      const centroid = mSum > 0 ? wSum / mSum / freqData.length : 0.3;
+      const open = Math.min(1, Math.max(0, (rms - 0.015) * 8.5));
+      const pucker = open * Math.max(0, 1 - centroid * 3.0);
+      const width = 0.85 + open * centroid * 0.6;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'mouth', openness: open, width, pucker, active: true }));
+      }
+      micRaf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (err) {
+    setStatus(`Mic error: ${err.message}`);
+  }
+};
+
+connectWs();
+</script>
+</body>
+</html>
