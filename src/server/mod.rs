@@ -733,8 +733,8 @@ async fn handle_ws(socket: WebSocket, state: Arc<AppState>) {
         }
     });
 
-    const W: usize = 160;
-    const H: usize = 120;
+    const W: usize = 220;
+    const H: usize = 165;
     let camera = Camera::default();
     let config = RaymarchConfig {
         max_steps: 48,

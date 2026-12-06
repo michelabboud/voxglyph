@@ -4,6 +4,7 @@ pub mod anime;
 pub mod characters;
 pub mod material;
 pub mod plugin;
+pub mod realistic;
 pub mod scene;
 
 use glam::Vec3;

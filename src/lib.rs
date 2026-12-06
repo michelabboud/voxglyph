@@ -6,10 +6,10 @@
 //!
 //! ```toml
 //! # Core 3D SDF + Rayon renderer only (zero async/HTTP/CLI overhead):
-//! voxglyph = { version = "0.2", default-features = false }
+//! voxglyph = { version = "0.3", default-features = false }
 //!
 //! # Or opt into audio lip-sync, TTS/STT, terminal UI, or embeddable Axum server:
-//! voxglyph = { version = "0.2", default-features = false, features = ["audio", "tts"] }
+//! voxglyph = { version = "0.3", default-features = false, features = ["audio", "tts"] }
 //! ```
 //!
 //! Render a talking 3D avatar in 5 lines of Rust:
@@ -69,6 +69,10 @@ pub mod prelude {
     pub use crate::sdf::plugin::{
         CharacterMetadata, CharacterPlugin, CharacterPose, CharacterRegistry, CharacterSpec,
         JsonCharacterPlugin, SdfBoolOp, SdfPartSpec, SdfShapeSpec,
+    };
+    pub use crate::sdf::realistic::{
+        BeardStyle, HumanBuild, RealAccessory, RealHair, RealOutfit, RealisticCharacter,
+        builtin_realistic_characters, builtin_realistic_female, builtin_realistic_male,
     };
     pub use crate::sdf::scene::{
         MorphHeadScene, MorphTimeline, PluginHeadScene, PluginMorphScene, PluginMorphTimeline,

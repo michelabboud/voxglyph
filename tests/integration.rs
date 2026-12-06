@@ -89,15 +89,21 @@ fn all_50_half_body_anime_characters_render_distinctly_and_groups_work() {
     let reg = CharacterRegistry::with_builtins();
     assert_eq!(
         reg.len(),
-        60,
-        "expected 10 classic + 25 female + 25 male anime characters"
+        84,
+        "expected 10 classic + 24 realistic + 50 anime characters"
     );
 
     let classic = reg.characters_in_group("classic");
+    let real_f = reg.characters_in_group("realistic-female");
+    let real_m = reg.characters_in_group("realistic-male");
+    let real_all = reg.characters_in_group("realistic");
     let female = reg.characters_in_group("anime-female");
     let male = reg.characters_in_group("anime-male");
     let anime_all = reg.characters_in_group("anime");
     assert_eq!(classic.len(), 10);
+    assert_eq!(real_f.len(), 12);
+    assert_eq!(real_m.len(), 12);
+    assert_eq!(real_all.len(), 24);
     assert_eq!(female.len(), 25);
     assert_eq!(male.len(), 25);
     assert_eq!(anime_all.len(), 50);
@@ -153,6 +159,60 @@ fn all_50_half_body_anime_characters_render_distinctly_and_groups_work() {
             assert_ne!(
                 renders[i].1, renders[j].1,
                 "anime characters {} and {} produced identical renders",
+                renders[i].0, renders[j].0
+            );
+        }
+    }
+}
+
+#[test]
+fn all_24_realistic_half_body_human_avatars_render_distinctly() {
+    let reg = CharacterRegistry::with_builtins();
+    let realistic = reg.characters_in_group("realistic");
+    assert_eq!(realistic.len(), 24);
+
+    let rig = AvatarRig::new();
+    let cam = Camera::default();
+    let cfg = RaymarchConfig::default();
+
+    let mut renders = Vec::with_capacity(realistic.len());
+    for ch in &realistic {
+        let scene = PluginHeadScene::new(ch.clone(), &rig, true);
+        let fb = render_scene(
+            &scene,
+            48,
+            24,
+            RenderMode::HalfBlock,
+            &cam,
+            ch.default_palette(),
+            &cfg,
+        );
+        let hits = fb.pixels.iter().filter(|p| p.hit).count();
+        assert!(
+            hits > 350,
+            "realistic avatar {} rendered too few pixels ({hits})",
+            ch.id()
+        );
+        let lower_hits = fb.pixels[fb.pixels.len() / 2..]
+            .iter()
+            .filter(|p| p.hit)
+            .count();
+        assert!(
+            lower_hits > 120,
+            "realistic avatar {} missing chest/shoulders ({lower_hits})",
+            ch.id()
+        );
+        renders.push((
+            ch.id().to_string(),
+            encode_frame(&fb, RenderMode::HalfBlock, true),
+        ));
+    }
+
+    for i in 0..renders.len() {
+        for j in (i + 1)..renders.len() {
+            assert_ne!(
+                renders[i].1, renders[j].1,
+                "realistic avatars {} and {} produced identical renders",
                 renders[i].0, renders[j].0
             );
         }
@@ -425,7 +485,7 @@ async fn axum_server_health_state_and_audio_upload_routes() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
     assert_eq!(json["character"], "human");
-    assert_eq!(json["total_characters"], 60);
+    assert_eq!(json["total_characters"], 84);
 
     let resp = app
         .clone()

@@ -14,7 +14,7 @@
 
 **VoxGlyph** is a pure-Rust **3D Signed Distance Field (SDF) talking-avatar library and CLI** built for both **embedding into other Rust projects** (TUIs, AI voice agents, games, desktop overlays, web backends) and **running standalone** in your terminal or browser.
 
-It ships with **60 built-in 3D characters** (**10 classic heads** + **50 half-body anime characters** with sculpted chests, shoulders, and themed outfits — **25 female** & **25 male**), **character groups**, **Rust & zero-code JSON character plugins**, **3-point studio lighting with AO & Fresnel rim light**, **live expressions**, **liquid 3D SDF morphing**, **universal FFT lip-sync**, and **runtime-switchable TTS & STT** in a single native binary.
+It ships with **84 built-in 3D characters** (**24 realistic half-body human portraits** — 12 female & 12 male, **50 half-body anime characters** — 25 female & 25 male, plus **10 classic heads**), **character groups**, **Rust & zero-code JSON character plugins**, **3-point studio lighting with AO & Fresnel rim light**, **live expressions**, **liquid 3D SDF morphing**, **universal FFT lip-sync**, and **runtime-switchable TTS & STT** in a single native binary.
 
 ---
 
@@ -22,11 +22,11 @@ It ships with **60 built-in 3D characters** (**10 classic heads** + **50 half-bo
 
 Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 
-| Render Mode | Pixel Grid | Classic Head | Half-Body Anime Bust |
-| :--- | :--- | ---: | ---: |
-| **ASCII Truecolor** | `80 × 30` (2,400 rays) | **466.6 FPS** (`2.14 ms`) | **234.0 FPS** (`4.27 ms`) |
-| **Half-Block HD (`▀`)** | `80 × 60` (4,800 rays) | **329.8 FPS** (`3.03 ms`) | **204.9 FPS** (`4.88 ms`) |
-| **Braille Contour (`⣿`)** | `160 × 120` (19,200 rays) | **222.3 FPS** (`4.50 ms`) | **123.3 FPS** (`8.11 ms`) |
+| Render Mode | Pixel Grid | Classic Head | Realistic Half-Body | Anime Half-Body |
+| :--- | :--- | ---: | ---: | ---: |
+| **ASCII Truecolor** | `80 × 30` (2,400 rays) | **466.6 FPS** (`2.14 ms`) | **335.9 FPS** (`2.98 ms`) | **234.0 FPS** (`4.27 ms`) |
+| **Half-Block HD (`▀`)** | `80 × 60` (4,800 rays) | **329.8 FPS** (`3.03 ms`) | **217.2 FPS** (`4.61 ms`) | **204.9 FPS** (`4.88 ms`) |
+| **Braille Contour (`⣿`)** | `160 × 120` (19,200 rays) | **222.3 FPS** (`4.50 ms`) | **118.4 FPS** (`8.44 ms`) | **123.3 FPS** (`8.11 ms`) |
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/render-modes.png" alt="VoxGlyph ASCII vs Half-Block HD vs Braille comparison" width="100%" />
@@ -34,17 +34,32 @@ Measured on the release binary (`voxglyph --bench`, 80×30 terminal grid):
 
 ---
 
-## 60 Sculpted 3D Characters & Groups
+## 84 Sculpted 3D Characters & Groups
 
 ### Character Groups
 
 | Group | Count | Highlights |
 | :--- | ---: | :--- |
+| `realistic-female` | 12 | Anatomical half-body female portraits (exec, anchor, tech lead, doctor, podcaster, architect, vocalist, mentor) |
+| `realistic-male` | 12 | Anatomical half-body male portraits with beards/stubble/glasses (CEO, founder, surgeon, professor, audio eng., pilot) |
+| `realistic` | 24 | Umbrella group combining all 24 realistic human avatars (`professional` tag also available) |
 | `anime-female` | 25 | Half-body female anime busts (schoolgirls, PG-13 glam idols/hostess/beach, warriors, mages, kemonomimi, sci-fi) |
 | `anime-male` | 25 | Half-body male anime busts (shonen hero, samurai, shinobi, paladin, mages, mecha ace, vampire lord, banchou, butler) |
 | `anime` | 50 | Umbrella group combining all 50 half-body anime characters |
 | `classic` | 10 | `human`, `robot`, `cat`, `dog`, `alien`, `skull`, `monster`, `cyclops`, `fish`, `baby` |
-| **Style Groups** | — | `warriors`, `mages`, `school`, `glam`, `scifi`, `fantasy` — plus unlimited custom groups (`create_group`) & plugin groups |
+| **Style Groups** | — | `professional`, `warriors`, `mages`, `school`, `glam`, `scifi`, `fantasy` — plus custom groups (`create_group`) & plugins |
+
+### 12 Realistic Half-Body Female Avatars (`--group realistic-female`)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/realistic-female-gallery.png" alt="12 Realistic Half-Body Female Avatars" width="100%" />
+</p>
+
+### 12 Realistic Half-Body Male Avatars (`--group realistic-male`)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/michelabboud/voxglyph/main/docs/images/realistic-male-gallery.png" alt="12 Realistic Half-Body Male Avatars" width="100%" />
+</p>
 
 ### 25 Half-Body Female Anime Characters (`--group anime-female`)
 
@@ -125,14 +140,14 @@ engine.set_character_id("my_orb");
 | `cli` | yes | Standalone `voxglyph` CLI binary |
 
 ```toml
-# Minimal core renderer + 60 characters + groups + JSON/Rust plugins:
-voxglyph = { version = "0.2", default-features = false }
+# Minimal core renderer + 84 characters + groups + JSON/Rust plugins:
+voxglyph = { version = "0.3", default-features = false }
 
 # Add WAV/MP3/OGG/FLAC FFT lip-sync:
-voxglyph = { version = "0.2", default-features = false, features = ["audio"] }
+voxglyph = { version = "0.3", default-features = false, features = ["audio"] }
 
 # Add TTS + STT + embeddable Axum Live Studio:
-voxglyph = "0.2"
+voxglyph = "0.3"
 ```
 
 ### Runnable Library Examples
